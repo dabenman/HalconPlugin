@@ -1,0 +1,70 @@
+{
+  "image_sha256": "ee94e65c6e83163d79bbf3b4e8d32c11013e32674d4bf5874a7a13da024755a6",
+  "annotation": "User confirmed all thirteen clips, with the upper-left clip as golden. Thresholded connected-component centroids define reference positions independently of matching.",
+  "position_tolerance_pixels": 2,
+  "reference_point": "Dark connected-component centroid on the input image.",
+  "golden": {
+    "row": 125.76593240289222,
+    "column": 182.52497057339835,
+    "half_width": 115,
+    "half_height": 40,
+    "angle": 0.71,
+    "shape": "rotated_rectangle"
+  },
+  "search": [],
+  "exclude": [],
+  "expected": [
+    {
+      "row": 125.76593240289222,
+      "column": 182.52497057339835
+    },
+    {
+      "row": 165.02616147947677,
+      "column": 437.985716433619
+    },
+    {
+      "row": 197.77549554725653,
+      "column": 622.6739442688882
+    },
+    {
+      "row": 270.5270079849695,
+      "column": 239.74870831376234
+    },
+    {
+      "row": 367.0884108040201,
+      "column": 533.8283605527638
+    },
+    {
+      "row": 400.9082474226804,
+      "column": 338.62731958762885
+    },
+    {
+      "row": 427.62793914246197,
+      "column": 132.49684954664207
+    },
+    {
+      "row": 447.5873043478261,
+      "column": 667.6022608695653
+    },
+    {
+      "row": 502.7576660988075,
+      "column": 463.67120954003406
+    },
+    {
+      "row": 544.3411710465653,
+      "column": 264.10634701091135
+    },
+    {
+      "row": 658.3961550105964,
+      "column": 588.9143203148652
+    },
+    {
+      "row": 661.8086781705479,
+      "column": 426.9792260010052
+    },
+    {
+      "row": 667.0897904888593,
+      "column": 178.64233455271034
+    }
+  ]
+}

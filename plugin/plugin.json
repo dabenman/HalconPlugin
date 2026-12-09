@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "halcon-plugin",
+  "version": "0.3.7",
+  "description": "Chat-led HALCON algorithm development, visual input and native script delivery.",
+  "author": {
+    "name": "HALCON Plugin"
+  },
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "HALCON Plugin",
+        "shortDescription": "Develop HALCON algorithms in Chat",
+        "longDescription": "Discuss image tasks, provide visual answers, execute native HScript or HDevelop and receive actual script files in Chat.",
+        "developerName": "HALCON Plugin",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Interactive"
+        ]
+      }
+    }
+  }
+}

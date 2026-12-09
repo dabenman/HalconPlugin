@@ -1,0 +1,221 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ModelContextProtocol.Extensions.Apps;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace HalconPlugin;
+
+[McpServerToolType]
+[McpServerResourceType]
+public sealed partial class Tools(Projects projects, WorkerClient worker, Knowledge knowledge, Workbench workbench,
+    TaskWorkspace tasks)
+{
+    [McpServerTool(Name = "halcon_get_environment", ReadOnly = true)]
+    [Description("Run live HALCON Standard engine probes and report version, license errors, architecture and XL capability.")]
+    public Task<CallToolResult> Environment() => Reply(() => worker.EnvironmentReport());
+
+    [McpServerTool(Name = "halcon_search_knowledge", ReadOnly = true)]
+    [Description("Search versioned local HALCON operator references and official examples. Returns readable source IDs.")]
+    public Task<CallToolResult> Search(string query, CancellationToken cancellationToken, int limit = 5) =>
+        Reply(() => knowledge.Search(query, limit, cancellationToken));
+
+    [McpServerTool(Name = "halcon_read_knowledge", ReadOnly = true)]
+    [Description("Read a paginated HALCON source. If the local host cannot open the skill file, use id=halcon-development for the installed workflow or id=halcon-execution for its execution reference.")]
+    public Task<CallToolResult> Read(string id, CancellationToken cancellationToken, int offset = 0, int count = 120) =>
+        Reply(() => knowledge.Read(id, offset, count, cancellationToken));
+
+    [McpServerTool(Name = "halcon_create_session")]
+    [Description("Create a task workspace when development needs files or execution. Preview permits necessary task previews in Chat. Use local_only when the user requires pixels to stay local.")]
+    public CallToolResult Create(string name, string previewPolicy = "preview") =>
+        Reply(() => projects.Create(name, previewPolicy));
+
+    [McpServerTool(Name = "halcon_find_image", ReadOnly = true)]
+    [Description("Resolve an exact image filename in this installation's official HALCON example images, without shell search. Returns unique, ambiguous or not_found and candidate paths. Import the unique result with halcon_import_image; ask the user to choose ambiguous matches or provide a local path when not found. Does not search private folders or choose an image for the user.")]
+    public CallToolResult FindImage(string name) => Reply(() =>
+    {
+        if (string.IsNullOrWhiteSpace(name) || name != Path.GetFileName(name) || name.Contains('/') ||
+            name.Contains('\\') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name is "." or "..")
+            throw new PluginException("invalid_name", "Provide an exact image filename, such as printer_chip_01.png. Use halcon_import_image for an explicit full path.");
+        string root = Path.Combine(new HalconInstallation().Examples, "images");
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint, MatchCasing = MatchCasing.CaseInsensitive };
+        string[] paths = Directory.Exists(root) ? Directory.EnumerateFiles(root, name, options)
+            .Where(path => string.Equals(Path.GetFileName(path), name, StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.OrdinalIgnoreCase).ToArray() : [];
+        return new { state = paths.Length == 0 ? "not_found" : paths.Length == 1 ? "unique" : "ambiguous",
+            matches = paths.Select(path => new { name = Path.GetFileName(path), path, source = "official_halcon_example" }) };
+    });
+
+    [McpServerTool(Name = "halcon_import_image")]
+    [Description("Stream a copy of the original local image into the task. Use the exact user-supplied or host-exposed path; source=attachment for originals from Chat. preview=false defers display generation for very large images or metadata-only work. Calculation always uses original pixels.")]
+    public Task<CallToolResult> Import(string sessionId, CancellationToken cancellationToken,
+        string? path = null, string source = "path", bool preview = true) =>
+        Reply(async () => await projects.ImportPath(sessionId, path, source, cancellationToken, preview));
+
+    [McpServerTool(Name = "halcon_get_session", ReadOnly = true)]
+    [Description("Read images, ROI codes and revision numbers, runs, models and human feedback for the given session.")]
+    public CallToolResult Session(string sessionId) => Reply(() => projects.View(sessionId));
+
+    [McpServerTool(Name = "halcon_open_workbench", Title = "HALCON 工作台", ReadOnly = true)]
+    [McpAppUi(ResourceUri = Workbench.Uri)]
+    [Description("Compatibility session viewer. For user visual questions prefer halcon_request_interaction inside Chat. Browser URLs are for explicit legacy/development use; they do not establish native embedded App integration.")]
+    public CallToolResult Open(string sessionId) => Reply(() =>
+    {
+        var link = workbench.Link(sessionId);
+        var result = Result(new { session_id = sessionId, browser_url = link.Url, preview_policy = projects.Require(sessionId).PreviewPolicy });
+        result.Meta = new JsonObject { ["view_token"] = link.Token };
+        return result;
+    });
+
+    [McpServerResource(UriTemplate = Workbench.Uri, Name = "HALCON 工作台", MimeType = McpApps.HtmlMimeType)]
+    public async Task<ReadResourceResult> Document()
+    {
+        return new ReadResourceResult
+        {
+            Contents =
+            [
+                new TextResourceContents { Uri = Workbench.Uri, MimeType = McpApps.HtmlMimeType, Text = await workbench.Render() }
+            ]
+        };
+    }
+
+    public sealed record AttachmentFile(string Name, string ResourceUri);
+
+    [McpServerTool(Name = "halcon_open_chat_attachment", Title = "用 HALCON 開啟附件")]
+    [McpAppUi(ResourceUri = Workbench.Uri, Visibility = ["app"])]
+    [McpMeta("openai/ui", JsonValue = """{"entrypoints":[{"type":"file","extensions":[".png",".jpg",".jpeg",".bmp",".tif",".tiff",".gif",".webp",".jp2",".pnm",".pgm",".ppm",".hobj"]}]}""")]
+    [Description("Open an attachment selected by the user in the Codex file viewer. The host grants original-file access only within that view. Necessary task previews are allowed by default; use local_only for an explicit local-only request.")]
+    public CallToolResult OpenAttachment(AttachmentFile file, string previewPolicy = "preview") => Reply(() =>
+    {
+        var session = projects.Create(Path.GetFileNameWithoutExtension(file.Name), previewPolicy);
+        return Open(session.Id);
+    });
+
+    [McpServerTool(Name = "halcon_ui_import_attachment")]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Import the chat attachment granted by the Codex file viewer during this UI call.")]
+    public Task<CallToolResult> ImportAttachment(string viewToken, RequestContext<CallToolRequestParams> context,
+        CancellationToken cancellationToken) => Reply(async () =>
+    {
+        string session = workbench.Authorize(viewToken);
+        string? path = context.Params?.Meta?["openai/resource"]?["path"]?.GetValue<string>();
+        return await projects.ImportPath(session, path, "attachment", cancellationToken);
+    });
+
+    [McpServerTool(Name = "halcon_ui_action")]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Workbench UI actions. Requires a valid view token issued to the interactive user.")]
+    public CallToolResult Action(string viewToken, string action, JsonElement payload) =>
+        Reply(() => workbench.Dispatch(viewToken, action, payload));
+
+    [McpServerTool(Name = "halcon_ui_preview", ReadOnly = true)]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Returns display pixels to authorized MCP App views only when the session allows previews.")]
+    public Task<CallToolResult> Preview(string viewToken, string imageId) => Reply(async () =>
+    {
+        object content = await workbench.AppPreview(workbench.Authorize(viewToken), imageId);
+        return new CallToolResult { Meta = JsonSerializer.SerializeToNode(content, Contract.Json)!.AsObject(),
+            Content = [new TextContentBlock { Text = "Preview sent to the workbench." }] };
+    });
+
+    [McpServerTool(Name = "halcon_ui_upload")]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Import original file bytes manually selected in the MCP App workbench.")]
+    public Task<CallToolResult> Upload(string viewToken, string name, string base64, CancellationToken cancellationToken) =>
+        Reply(async () =>
+        {
+            using var stream = new MemoryStream(Convert.FromBase64String(base64), writable: false);
+            return await workbench.Import(viewToken, name, stream, cancellationToken);
+        });
+
+    [McpServerTool(Name = "halcon_propose_roi")]
+    [Description("Save an AI-proposed draft ROI. Only the user can confirm the revision via the workbench.")]
+    public CallToolResult Propose(string sessionId, RoiEdit draft) => Reply(() => projects.SaveRoi(sessionId, draft));
+
+    [McpServerTool(Name = "halcon_get_template", ReadOnly = true)]
+    [Description("Read the matching, stats or probe template in native hscript or hdev format.")]
+    public CallToolResult Template(string name, string engine) => Reply(() => new { name, engine, script = Projects.Template(name, engine) });
+
+    [McpServerTool(Name = "halcon_start_run")]
+    [Description("Run a trusted local native HALCON script. Choose matching or script, and hscript or hdev. Matching accepts exact confirmed ROI references and defaults to the bundled script. Leave search empty for the full original image.")]
+    public CallToolResult Start(string sessionId, string engine, string kind, string? imageId = null,
+        string? script = null, string[]? templates = null, string[]? search = null, string[]? exclude = null,
+        ShapeOptions? shape = null, Output[]? outputs = null, JsonElement? parameters = null,
+        ScriptDependency[]? dependencies = null, int timeoutSeconds = 120) => Reply(() =>
+    {
+        var run = projects.Start(sessionId, imageId, engine, kind, script, templates, search, exclude, shape,
+            outputs, parameters, dependencies, timeoutSeconds);
+        return new { run_id = run.Id, state = run.Result.State, input = run.Input };
+    });
+
+    [McpServerTool(Name = "halcon_get_run", ReadOnly = true)]
+    [Description("Inspect execution, verification and artifacts. When the final run is complete, call halcon_present_result to return the preview, native script and portable ZIP in Chat.")]
+    public CallToolResult Run(string sessionId, string runId) => Reply(() => projects.GetRun(sessionId, runId));
+
+    [McpServerTool(Name = "halcon_cancel_run")]
+    [Description("Request cancellation of the named run. Check halcon_get_run for the terminal state.")]
+    public CallToolResult Cancel(string sessionId, string runId) => Reply(() => projects.Cancel(sessionId, runId));
+
+    [McpServerTool(Name = "halcon_get_artifact", ReadOnly = true)]
+    [Description("Read metadata for a declared artifact, or get an explicitly permitted image preview. Binary images are withheld by default.")]
+    public async Task<CallToolResult> Artifact(string sessionId, string runId, string name, bool includeImage = false)
+    {
+        return await Reply(async () =>
+        {
+            var (artifact, path) = projects.GetArtifact(sessionId, runId, name);
+            if (!includeImage)
+                return Result(artifact);
+            if (artifact.Kind != "image" || !name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
+                projects.Require(sessionId).PreviewPolicy != "full_preview")
+                throw new PluginException("preview_forbidden", "Only a declared PNG from a full_preview session can be returned to the model.");
+            var bytes = await File.ReadAllBytesAsync(path);
+            if (bytes.Length < 8 || !bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137,80,78,71,13,10,26,10 }))
+                throw new PluginException("invalid_image", "The artifact is not a PNG image.");
+            var result = Result(artifact);
+            result.Content.Add(ImageContentBlock.FromBytes(bytes, "image/png"));
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_export_project")]
+    [Description("Export a completed run and its original inputs, native script, models and standalone runner into a local zip.")]
+    public CallToolResult Export(string sessionId, string runId) => Reply(() => projects.Export(sessionId, runId));
+
+    [McpServerTool(Name = "halcon_close_session")]
+    [Description("Close a session and cancel its current run. Exported and historical files remain on disk for traceability.")]
+    public CallToolResult Close(string sessionId) => Reply(() =>
+    {
+        projects.Close(sessionId);
+        return new { closed = sessionId };
+    });
+
+    static CallToolResult Reply(Func<object> call)
+    {
+        try { return Result(call()); }
+        catch (Exception error) when (error is not OperationCanceledException) { return Failure(error); }
+    }
+
+    static async Task<CallToolResult> Reply(Func<Task<object>> call)
+    {
+        try { return Result(await call()); }
+        catch (Exception error) when (error is not OperationCanceledException) { return Failure(error); }
+    }
+
+    static CallToolResult Failure(Exception error)
+    {
+        var result = Result(new { error = error is PluginException plugin ? plugin.Code : "request_failed",
+            message = error.Message });
+        result.IsError = true;
+        return result;
+    }
+
+    static CallToolResult Result(object value)
+    {
+        if (value is CallToolResult result)
+            return result;
+        var json = JsonSerializer.SerializeToElement(value, Contract.Json);
+        return new CallToolResult { Content = [new TextContentBlock { Text = json.GetRawText() }], StructuredContent = json };
+    }
+}

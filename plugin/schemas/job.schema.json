@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HALCON Plugin job snapshot v2 (v1 compatible)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "kind",
+    "engine",
+    "timeout_seconds"
+  ],
+  "properties": {
+    "schema_version": {
+      "enum": [
+        1,
+        2
+      ]
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "inspect",
+        "probe",
+        "script",
+        "matching",
+        "prepare"
+      ]
+    },
+    "engine": {
+      "enum": [
+        "hscript",
+        "hdev"
+      ]
+    },
+    "script": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "image": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "image_info": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "script_sha256": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      ]
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "templates": {
+      "$ref": "#/$defs/rois"
+    },
+    "search": {
+      "$ref": "#/$defs/rois"
+    },
+    "exclude": {
+      "$ref": "#/$defs/rois"
+    },
+    "models": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "engine",
+          "image_id",
+          "roi_id",
+          "revision",
+          "training_key"
+        ]
+      }
+    },
+    "outputs": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "tuple",
+              "image",
+              "region",
+              "xld",
+              "model",
+              "file",
+              "series"
+            ]
+          },
+          "overlay_on": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label_rows": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label_columns": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "script_version_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "inputs": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "file",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "file"
+            ]
+          },
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "bindings": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "selection"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/$defs/roi"
+          }
+        }
+      }
+    },
+    "preview": {
+      "default": true,
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "rois": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/roi"
+      }
+    },
+    "roi": {
+      "type": "object",
+      "required": [
+        "id",
+        "image_id",
+        "code",
+        "name",
+        "role",
+        "geometry",
+        "revision",
+        "confirmed_revision"
+      ],
+      "properties": {
+        "role": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "confirmed_revision": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "geometry": {
+          "type": "object",
+          "required": [
+            "shape"
+          ],
+          "properties": {
+            "row": {
+              "type": "number"
+            },
+            "column": {
+              "type": "number"
+            },
+            "half_width": {
+              "type": "number",
+              "minimum": 0
+            },
+            "half_height": {
+              "type": "number",
+              "minimum": 0
+            },
+            "angle": {
+              "type": "number",
+              "minimum": -3.141592653589793,
+              "maximum": 3.141592653589793
+            },
+            "shape": {
+              "enum": [
+                "rectangle",
+                "rotated_rectangle",
+                "point",
+                "line",
+                "polygon"
+              ]
+            },
+            "points": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "object",
+                "required": [
+                  "row",
+                  "column"
+                ],
+                "properties": {
+                  "row": {
+                    "type": "number"
+                  },
+                  "column": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

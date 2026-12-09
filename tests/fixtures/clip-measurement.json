@@ -1,0 +1,99 @@
+{
+  "source": "MVTec clip example threshold/connection/area filtering; independent Pillow connected-component pixels before native measurement tests.",
+  "count": 13,
+  "accepted": 9,
+  "total_area": 82532,
+  "components": [
+    {
+      "area": 5947,
+      "row": 125.76593240289222,
+      "column": 182.52497057339835,
+      "width": 174,
+      "height": 155
+    },
+    {
+      "area": 6651,
+      "row": 165.02616147947677,
+      "column": 437.985716433619,
+      "width": 175,
+      "height": 143
+    },
+    {
+      "area": 6962,
+      "row": 197.77549554725653,
+      "column": 622.6739442688882,
+      "width": 174,
+      "height": 145
+    },
+    {
+      "area": 6387,
+      "row": 270.5270079849695,
+      "column": 239.74870831376234,
+      "width": 193,
+      "height": 107
+    },
+    {
+      "area": 6368,
+      "row": 367.0884108040201,
+      "column": 533.8283605527638,
+      "width": 115,
+      "height": 193
+    },
+    {
+      "area": 5820,
+      "row": 400.9082474226804,
+      "column": 338.62731958762885,
+      "width": 103,
+      "height": 200
+    },
+    {
+      "area": 5750,
+      "row": 447.5873043478261,
+      "column": 667.6022608695653,
+      "width": 73,
+      "height": 211
+    },
+    {
+      "area": 6507,
+      "row": 427.62793914246197,
+      "column": 132.49684954664207,
+      "width": 205,
+      "height": 77
+    },
+    {
+      "area": 7044,
+      "row": 502.7576660988075,
+      "column": 463.67120954003406,
+      "width": 201,
+      "height": 83
+    },
+    {
+      "area": 6507,
+      "row": 544.3411710465653,
+      "column": 264.10634701091135,
+      "width": 199,
+      "height": 102
+    },
+    {
+      "area": 5969,
+      "row": 661.8086781705479,
+      "column": 426.9792260010052,
+      "width": 83,
+      "height": 211
+    },
+    {
+      "area": 6606,
+      "row": 658.3961550105964,
+      "column": 588.9143203148652,
+      "width": 184,
+      "height": 144
+    },
+    {
+      "area": 6014,
+      "row": 667.0897904888593,
+      "column": 178.64233455271034,
+      "width": 163,
+      "height": 157
+    }
+  ]
+}

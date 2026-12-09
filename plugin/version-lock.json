@@ -1,0 +1,12 @@
+{
+  "plugin": "0.3.7",
+  "platform": "win-x64",
+  "dotnet": "10",
+  "halconNative": "26.11.1",
+  "halconDotNet": "26111.0.0",
+  "hscriptEngineDotNet": "26111.0.0",
+  "mcpSdk": "2.4.0",
+  "mcpApps": "2.4.0",
+  "sqlite": "10.0.2",
+  "sqliteBundle": "3.0.3"
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../HalconPlugin.Contracts/HalconPlugin.Contracts.csproj" />
+    <PackageReference Include="MVTec.HScriptEngineDotNet" Version="26111.0.0" />
+    <PackageReference Include="MVTec.HalconDotNet" Version="26111.0.0" />
+  </ItemGroup>
+</Project>

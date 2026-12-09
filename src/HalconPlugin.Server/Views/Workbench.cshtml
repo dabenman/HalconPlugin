@@ -1,0 +1,97 @@
+@inject IWebHostEnvironment Host
+@{
+    Layout = null;
+    string assets = System.IO.Path.Combine(Host.ContentRootPath, "app");
+}
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提供影像資訊 · HALCON</title>
+<style>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "workbench.css")))</style>
+</head>
+<body>
+<header class="question-header">
+  <div><p class="eyebrow">HALCON / 提供視覺資訊</p><h1 id="question">正在讀取問題…</h1><p id="sessionName" class="muted"></p></div>
+  <button id="cancel" type="button">取消</button>
+</header>
+<main id="inputView">
+  <section class="editor" aria-label="影像選取">
+    <div class="editor-toolbar">
+    <div class="toolbar">
+      <select id="imageList" aria-label="選擇影像"></select>
+      <label id="uploadLabel" class="button" for="file">載入影像</label><input type="file" id="file" class="sr-only">
+      <button id="attachment" type="button" hidden>使用聊天附件</button>
+      <div class="zoom">
+        <button id="fit" type="button">適應</button>
+        <button id="zoomOut" type="button" aria-label="縮小">−</button>
+        <select id="zoom" aria-label="縮放比例"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select>
+        <button id="zoomIn" type="button" aria-label="放大">＋</button>
+      </div>
+    </div>
+    <div class="drawing-tools" role="group" aria-label="選取工具">
+      <button type="button" data-mode="pan" aria-pressed="true">選取／平移</button>
+      <button type="button" data-mode="rectangle" aria-pressed="false">矩形</button>
+      <button type="button" data-mode="rotated_rectangle" aria-pressed="false">旋轉矩形</button>
+      <button type="button" data-mode="point" aria-pressed="false">點</button>
+      <button type="button" data-mode="line" aria-pressed="false">線</button>
+      <button type="button" data-mode="polygon" aria-pressed="false">多邊形</button>
+      <button id="finishPolygon" type="button" hidden>完成多邊形</button>
+    </div>
+    </div>
+    <div id="viewport">
+      <svg id="scene" tabindex="0" role="img" aria-label="影像與可編輯選取，方向鍵平移，加減鍵縮放"><g id="world"><image id="pixels"></image><g id="rois"></g><g id="draft"></g><g id="handles"></g></g></svg>
+      <div id="empty"><p id="emptyText">正在準備影像…</p><button id="retryImage" type="button" hidden>重新載入影像</button></div>
+    </div>
+    <div class="image-status"><span id="imageMeta"></span><span id="pointer"></span></div>
+    <p id="gestureHint" class="hint">拖曳框線移動選取。使用控制點縮放或旋轉。按住空白鍵可平移影像。</p>
+  </section>
+  <aside>
+    <section id="guidedRois" hidden aria-label="這次需要的 ROI">
+      <div class="roi-step">
+        <p id="guidedProgress" aria-live="polite"></p>
+        <h2 id="activeRoi">設定 ROI</h2>
+        <p id="activeRoiHint"></p>
+        <button id="finishRoi" class="primary" type="button" hidden>完成 ROI</button>
+        <button id="cancelRoi" type="button" hidden>取消本次編輯</button>
+      </div>
+      <ol id="guidedList" aria-label="指定 ROI"></ol>
+      <ul id="extraRois" aria-label="補充 ROI"></ul>
+      <button id="addExtraRoi" type="button">＋ 補充 ROI</button>
+    </section>
+    <div id="freeHeading" class="side-heading"><h2>你的選取</h2><button id="clear" type="button">新增</button></div>
+    <label id="imageChoice" class="check"><input id="useImage" type="checkbox">選用目前這張影像</label>
+    <ul id="roiList" aria-label="選取區域"></ul>
+    <div id="roiForm">
+      <label id="roiNameLabel"><span id="roiNameCaption">名稱（可不填）</span><input id="roiName" maxlength="80" placeholder="區域 A、區域 B…"></label>
+      <details id="coordinates">
+        <summary>精確座標</summary>
+        <div class="pair">
+          <label>列 row<input id="row" type="number" step="any"></label>
+          <label>欄 column<input id="column" type="number" step="any"></label>
+          <label>半寬<input id="halfWidth" type="number" step="any" min="0.5"></label>
+          <label>半高<input id="halfHeight" type="number" step="any" min="0.5"></label>
+          <label>逆時針角度 °<input id="angle" type="number" step="any" min="-180" max="180" value="0"></label>
+        </div>
+      </details>
+      <div class="actions" id="roiActions"><button id="saveRoi" type="button">儲存選取</button></div>
+    </div>
+    <label id="answerLabel">補充說明<textarea id="answer" rows="3" placeholder="需要補充時再填寫"></textarea></label>
+    <p id="roiHelp" class="hint">勾選這次要提供的區域。送出時會自動儲存目前的編輯。</p>
+  </aside>
+</main>
+<section id="completed" class="completed" hidden>
+  <span id="completedIcon" aria-hidden="true">✓</span>
+  <h2 id="completedTitle">選取已保存</h2><p id="completedSummary"></p>
+  <div class="actions"><button id="resume" type="button">重試送回對話</button><button id="reopen" type="button">修改選取</button></div>
+  <textarea id="returnText" aria-label="返回對話的內容" readonly hidden></textarea>
+</section>
+<footer>
+  <span id="status" role="status" aria-live="polite">正在連線…</span>
+  <button id="complete" class="primary" type="button">送出並繼續</button>
+</footer>
+<script>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "selection-geometry.js")))</script>
+<script>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "workbench.js")))</script>
+</body>
+</html>

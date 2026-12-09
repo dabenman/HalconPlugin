@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "halcon": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": [
+        "server/win-x64/HalconPlugin.Server.dll"
+      ],
+      "cwd": ".",
+      "env_vars": [
+        "HALCON_PLUGIN_ROOT",
+        "HALCON_PLUGIN_EXAMPLES",
+        "HALCON_PLUGIN_DATA",
+        "HALCON_LICENSE_FILE",
+        "HALCON_LICENSE_SERVER"
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hdevelop file_version="1.2" halcon_version="26.11.1.0">
+<procedure name="main">
+<interface/>
+<body>
+<l>get_system ('version', Version)</l>
+<l>write_tuple (Version, 'version.tup')</l>
+</body>
+<docu id="main"><parameters/></docu>
+</procedure>
+</hdevelop>

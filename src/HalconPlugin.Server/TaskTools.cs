@@ -1,0 +1,269 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ModelContextProtocol.Extensions.Apps;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace HalconPlugin;
+
+public sealed partial class Tools
+{
+    [McpServerTool(Name = "halcon_get_connection", ReadOnly = true)]
+    [Description("Report the actual connected MCP client and latest MCP App host handshake for this task. A missing App handshake means embedded UI has not connected. Advertised capabilities alone do not prove Chat continuation.")]
+    public CallToolResult Connection(string sessionId, McpServer server) =>
+        Reply(() => new { client = server.ClientInfo, capabilities = server.ClientCapabilities, app_host = tasks.AppHost(sessionId) });
+
+    [McpServerTool(Name = "halcon_get_task", ReadOnly = true)]
+    [Description("Read task notes, inputs, script format, interaction answers, runs and existing script/ZIP deliveries. After ROI submission, resume the original task through delivery.")]
+    public CallToolResult TaskState(string sessionId) => Reply(() => tasks.View(sessionId));
+
+    [McpServerTool(Name = "halcon_remember_task")]
+    [Description("Save a concise task summary, confirmed facts and unresolved questions so later turns can continue without repeating questions.")]
+    public CallToolResult Remember(string sessionId, string summary, string[] facts, string[] openQuestions, int? revision = null) =>
+        Reply(() => tasks.Remember(sessionId, summary, facts, openQuestions, revision));
+
+    [McpServerTool(Name = "halcon_import_file")]
+    [Description("Copy an explicitly supplied local dependency, model or data file into this task. For images use halcon_import_image to preserve metadata and display previews.")]
+    public CallToolResult ImportFile(string sessionId, string path, string kind = "file") =>
+        Reply(() => tasks.ImportFile(sessionId, path, kind));
+
+    [McpServerTool(Name = "halcon_save_script")]
+    [Description("Save source after the USER chose HScript or HDevelop. sourceFormat=body accepts HALCON statements and serializes native HDevelop XML in .NET; native preserves a complete original file. No default language. Quote an explicit choice in userFormatStatement, otherwise ask first. Saving does not execute.")]
+    public CallToolResult SaveScript(string sessionId, string engine, string name, string script, SourceFile[]? dependencies = null,
+        string? userFormatStatement = null, string sourceFormat = "native") =>
+        Reply(() => tasks.SaveScript(sessionId, engine, name, script, dependencies, userFormatStatement, sourceFormat));
+
+    [McpServerTool(Name = "halcon_choose_script_format")]
+    [Description("Record a format the user explicitly selected by passing engine (hdev/hscript) and their exact userFormatStatement. Without these, reuse a saved choice or ask the user. In Codex, ask_in_chat means show the host's request_user_input_async choice card when available, then wait for the answer before opening the ROI App.")]
+    public async Task<CallToolResult> ChooseScriptFormat(McpServer server, string sessionId, CancellationToken cancellationToken,
+        string? engine = null, string? userFormatStatement = null)
+    {
+        return await Reply(async () =>
+        {
+            projects.Require(sessionId);
+            if (engine is not null || userFormatStatement is not null)
+            {
+                if (engine is null || string.IsNullOrWhiteSpace(userFormatStatement))
+                    throw new PluginException("script_format_required", "Supply both the chosen engine and the user's exact statement.");
+                return Result(tasks.ChooseFormat(sessionId, engine, userFormatStatement));
+            }
+            if (tasks.ScriptFormatFor(sessionId) is { } saved)
+                return Result(saved);
+            const string question = "最後要交付哪一種 HALCON 腳本？";
+            string[] choices = ["HDevelop（.hdev）", "HScript（.hscript）"];
+            // Codex has a Chat-native question card. Its MCP form path may return
+            // decline immediately without ever displaying a choice to the user.
+            if (server.ClientInfo?.Name == "codex-mcp-client")
+                return Result(new { state = "ask_in_chat", question, choices, preferred_channel = "request_user_input_async" });
+            var result = await AskQuestion(server, question, choices, cancellationToken);
+            if (result.StructuredContent is JsonElement answer && answer.TryGetProperty("action", out var action) &&
+                action.GetString() == "accept" && answer.TryGetProperty("content", out var content) &&
+                content.TryGetProperty("answer", out var selected))
+            {
+                string text = selected.GetString()!;
+                if (text == choices[0] || text == choices[1])
+                    return Result(tasks.ChooseFormat(sessionId, text == choices[0] ? "hdev" : "hscript", text!, "native_form"));
+            }
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_read_script", ReadOnly = true)]
+    [Description("Read an exact saved native script version and its dependency source.")]
+    public CallToolResult ReadScript(string sessionId, string scriptVersionId) => Reply(() => tasks.ReadScript(sessionId, scriptVersionId));
+
+    [McpServerTool(Name = "halcon_run_script")]
+    [Description("Execute a saved native script with multiple named images/files/artifacts and confirmed selections. inputs.tup and binding-<name>.tup expose file names and selection geometry. Read the execution guide. The run uses immutable snapshots.")]
+    public CallToolResult RunScript(string sessionId, string scriptVersionId, Output[] outputs,
+        InputBinding[]? inputs = null, SelectionUse[]? selections = null, JsonElement? parameters = null, int timeoutSeconds = 120,
+        string? requestId = null) =>
+        Reply(() => tasks.Run(sessionId, scriptVersionId, inputs, selections, parameters, outputs, timeoutSeconds, requestId: requestId));
+
+    [McpServerTool(Name = "halcon_prepare_script")]
+    [Description("Prepare all relative input files, parameters and confirmed selections for a saved script WITHOUT executing its source. Poll halcon_get_run until not_executed, then deliver by runId. The delivered directory is portable and does not require the plugin service.")]
+    public CallToolResult PrepareScript(string sessionId, string scriptVersionId, Output[] outputs,
+        InputBinding[]? inputs = null, SelectionUse[]? selections = null, JsonElement? parameters = null, string? requestId = null) =>
+        Reply(() => tasks.Run(sessionId, scriptVersionId, inputs, selections, parameters, outputs, 120, prepareOnly: true, requestId: requestId));
+
+    [McpServerTool(Name = "halcon_evaluate_run")]
+    [Description("Evaluate a completed run against explicit numeric checks and optionally one-to-one reference positions from an imported JSON asset. Stores separate verification evidence without changing native output coordinates. Reference JSON must contain an expected array of row/column objects.")]
+    public CallToolResult EvaluateRun(string sessionId, string runId, NumericCheck[] checks,
+        PositionCheck? positions, RunEvaluation evaluation) => Reply(() => evaluation.Evaluate(sessionId, runId, checks, positions));
+
+    [McpServerTool(Name = "halcon_request_interaction", Title = "提供影像資訊")]
+    [McpAppUi(ResourceUri = Workbench.Uri)]
+    [Description("Open the embedded image/ROI editor. Resolve script format first when needed. Supply imported image IDs and allowed operations; one roiPurposes entry per required ROI. After opening, end the setup turn and wait for the App's submission message. Read roi_assignments on the next turn. Proposing an ROI alone does not open this editor.")]
+    public CallToolResult RequestInteraction(string sessionId, string question, string[]? imageIds = null,
+        string[]? operations = null, string[]? roiPurposes = null) =>
+        Reply(() => OpenInteraction(tasks.Request(sessionId, question, imageIds, operations, roiPurposes)));
+
+    [McpServerTool(Name = "halcon_get_interaction", ReadOnly = true)]
+    [Description("Read a pending, completed or cancelled visual question and its submitted selection/image references. Resume from its answer.")]
+    public CallToolResult ReadInteraction(string sessionId, string interactionId) =>
+        Reply(() => tasks.Interaction(sessionId, interactionId));
+
+    [McpServerTool(Name = "halcon_reopen_interaction", Title = "修改影像資訊")]
+    [McpAppUi(ResourceUri = Workbench.Uri)]
+    [Description("Reopen a previous visual question to revise the input, retaining its earlier task history.")]
+    public CallToolResult ReopenInteraction(string sessionId, string interactionId) =>
+        Reply(() => OpenInteraction(tasks.Reopen(sessionId, interactionId)));
+
+    CallToolResult OpenInteraction(Interaction request)
+    {
+        var link = workbench.Link(request.SessionId, request.Id);
+        var result = Result(new { session_id = request.SessionId, interaction = request,
+            images = request.ImageIds.Select(id => projects.Image(request.SessionId, id)).ToArray(),
+            next_action = "End the setup turn now. The user's Confirm and Send action can start the next Chat turn. Read halcon_get_interaction on that turn, or after a manual follow-up if automatic send failed. If the App does not appear, inspect halcon_get_connection and reopen this interaction.",
+            browser_url = link.Url, preview_policy = projects.Require(request.SessionId).PreviewPolicy });
+        result.Meta = new JsonObject { ["view_token"] = link.Token, ["interaction_id"] = request.Id };
+        return result;
+    }
+
+    [McpServerTool(Name = "halcon_ask_question")]
+    [Description("Ask a concise choice question through native MCP elicitation when supported. If unsupported, returns the same question and choices for the agent to ask in Chat.")]
+    public async Task<CallToolResult> AskQuestion(McpServer server, string question, string[] choices,
+        CancellationToken cancellationToken)
+    {
+        if (choices.Length is < 2 or > 8 || choices.Any(string.IsNullOrWhiteSpace))
+            return Failure(new PluginException("invalid_choices", "Provide two to eight meaningful choices."));
+        if (server.ClientCapabilities?.Elicitation?.Form is null)
+            return Result(new { state = "ask_in_chat", question, choices });
+        try
+        {
+            var answer = await server.ElicitAsync(new ElicitRequestParams
+            {
+                Mode = "form", Message = question,
+                RequestedSchema = new ElicitRequestParams.RequestSchema
+                {
+                    Properties = new Dictionary<string, ElicitRequestParams.PrimitiveSchemaDefinition>
+                    {
+                        ["answer"] = new ElicitRequestParams.UntitledSingleSelectEnumSchema
+                        { Enum = choices.ToList(), Title = question }
+                    },
+                    Required = ["answer"]
+                }
+            }, cancellationToken);
+            return Result(answer);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return Result(new { state = "ask_in_chat", question, choices, reason = error.Message });
+        }
+    }
+
+    [McpServerTool(Name = "halcon_view_image", ReadOnly = true)]
+    [Description("View an original task image through a display-only PNG preview. Returns dimensions and provenance. The original pixels remain the calculation input. Respects local_only.")]
+    public async Task<CallToolResult> ViewImage(string sessionId, string imageId)
+    {
+        return await Reply(async () =>
+        {
+            if (projects.Require(sessionId).PreviewPolicy == "local_only")
+                throw new PluginException("preview_forbidden", "This task permits images only in the local browser.");
+            await projects.EnsurePreview(sessionId, imageId);
+            var result = Result(projects.Image(sessionId, imageId));
+            result.Content.Add(ImageContentBlock.FromBytes(
+                await File.ReadAllBytesAsync(projects.Preview(sessionId, imageId)), "image/png"));
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_present_result")]
+    [Description("Finish an algorithm task in Chat: show results and attach the actual native script and portable ZIP for a completed or prepared run. Include both returned file links in the final answer. Check delivery_state before finishing. Set includeDelivery=false only for intermediate inspection or if the user declined a script. Previews accept PNG or source artifact names and respect local_only.")]
+    public async Task<CallToolResult> Present(string sessionId, string runId, string[]? previews = null, bool includeDelivery = true)
+    {
+        return await Reply(async () =>
+        {
+            var run = projects.GetRun(sessionId, runId);
+            bool showImages = projects.Require(sessionId).PreviewPolicy != "local_only";
+            var available = (run.Result.Artifacts ?? []).Where(a => a.Kind == "preview").ToArray();
+            if (showImages && previews is not null && previews.Any(name => !available.Any(a => a.Name == name || a.Source == name)))
+                throw new PluginException("preview_not_found", "Choose a returned preview or source artifact name, or omit previews to show all images.");
+            Delivery? delivery = null;
+            string? deliveryError = null;
+            string deliveryState = includeDelivery ? "run_pending" : "skipped";
+            if (includeDelivery && run.Result.State is "completed" or "not_executed")
+            {
+                try
+                {
+                    // Legacy matching applies these operations in the worker, outside the saved program.
+                    if (run.Input.Kind == "matching" && (run.Input.Templates?.Length != 1 ||
+                        run.Input.Search is { Length: > 0 } || run.Input.Exclude is { Length: > 0 }))
+                        throw new PluginException("native_source_incomplete",
+                            "This legacy match uses worker-only operations. Save and execute a native program with all requested templates and ROI filters, then present that run.");
+                    delivery = tasks.Deliver(sessionId, null, runId, reuse: true);
+                    deliveryState = "ready";
+                }
+                catch (PluginException error)
+                {
+                    deliveryState = error.Code;
+                    deliveryError = error.Message;
+                }
+                catch (IOException error)
+                {
+                    deliveryState = "delivery_io_error";
+                    deliveryError = error.Message;
+                }
+            }
+            else if (includeDelivery && run.Result.State != "running")
+                deliveryState = "run_failed";
+            var result = Result(new { run_id = run.Id, run.Result.State, run.Result.Algorithm, run.Result.Verification,
+                run.Result.Code, run.Result.Message, run.Result.Data, artifacts = run.Result.Artifacts,
+                delivery_state = deliveryState, delivery_error = deliveryError,
+                delivery_id = delivery?.Id, script_and_zip = delivery is null ? null : EntryFiles(delivery) });
+            if (delivery is not null)
+                foreach (var file in EntryFiles(delivery)) result.Content.Add(DeliveryLink(delivery, file));
+            if (!showImages) return result;
+            var images = available.Where(a => previews is null || previews.Contains(a.Name) ||
+                (a.Source is not null && previews.Contains(a.Source))).ToArray();
+            foreach (var artifact in images)
+            {
+                var (_, path) = projects.GetArtifact(sessionId, runId, artifact.Name);
+                result.Content.Add(ImageContentBlock.FromBytes(await File.ReadAllBytesAsync(path), "image/png"));
+            }
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_deliver_script")]
+    [Description("Deliver a portable directory and ZIP with the actual .hscript/.hdev, original inputs, relative pointer tuples, parameters, selections and procedures. No plugin service is needed in that directory. For unexecuted source requiring bindings, first halcon_prepare_script and deliver its runId. Return both the native script and complete ZIP in Chat; keep required adjacent files together.")]
+    public CallToolResult Deliver(string sessionId, string? scriptVersionId = null, string? runId = null) => Reply(() =>
+    {
+        var delivery = tasks.Deliver(sessionId, scriptVersionId, runId);
+        var result = Result(delivery);
+        foreach (var file in delivery.Files)
+            result.Content.Add(DeliveryLink(delivery, file));
+        return result;
+    });
+
+    static DeliveryFile[] EntryFiles(Delivery delivery) => [delivery.Files[0], delivery.Files[^1]];
+
+    static ResourceLinkBlock DeliveryLink(Delivery delivery, DeliveryFile file) => new()
+    {
+        Uri = new System.Uri(file.Path).AbsoluteUri, Name = file.Name, MimeType = file.MimeType,
+        Description = $"{delivery.ExecutionState}, {delivery.Verification}; SHA-256 {file.Sha256}"
+    };
+
+    [McpServerTool(Name = "halcon_record_feedback")]
+    [Description("Record task feedback expressed in Chat against a specific run, artifact, selection or result item. Read this when revising the algorithm.")]
+    public CallToolResult RecordFeedback(string sessionId, string runId, string note,
+        string? artifact = null, string? itemId = null, string? selectionId = null) => Reply(() =>
+    {
+        var run = projects.GetRun(sessionId, runId);
+        if (artifact is not null)
+            projects.GetArtifact(sessionId, runId, artifact);
+        Roi? roi = selectionId is null ? null : projects.Selection(sessionId, selectionId);
+        var feedback = new Feedback(Contract.Id(), run.Id, "discussion", itemId, roi?.Geometry,
+            artifact is null ? note : artifact + "\n" + note);
+        tasks.RecordFeedback(sessionId, feedback);
+        return feedback;
+    });
+
+    [McpServerTool(Name = "halcon_clean_workspace")]
+    [Description("Clean a task's temporary files after the user requests cleanup. Stable delivered scripts remain available.")]
+    public CallToolResult CleanWorkspace(string sessionId) => Reply(() =>
+    {
+        tasks.Clean(sessionId);
+        return new { cleaned = sessionId };
+    });
+}

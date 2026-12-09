@@ -1,0 +1,86 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<hdevelop file_version="1.2" halcon_version="26.11.1.0">
+  <procedure name="main">
+    <interface />
+    <body>
+      <c>* The native shape model uses the centre of the golden region as its origin.</c>
+      <l>read_tuple ('image.tup', ImageFile)</l>
+      <l>read_tuple ('golden.tup', Golden)</l>
+      <l>read_tuple ('shape.tup', Settings)</l>
+      <l>read_image (Original, ImageFile)</l>
+      <l>select_obj (Original, Image, 1)</l>
+      <l>count_channels (Image, Channels)</l>
+      <l>if (Channels == 3)</l>
+      <l>    rgb1_to_gray (Image, Gray)</l>
+      <l>elseif (Channels == 1)</l>
+      <l>    copy_obj (Image, Gray, 1, 1)</l>
+      <l>else</l>
+      <l>    access_channel (Image, Gray, 1)</l>
+      <l>endif</l>
+      <l>get_image_type (Gray, PixelType)</l>
+      <l>if (PixelType != 'byte')</l>
+      <l>    scale_image_max (Gray, Gray)</l>
+      <l>endif</l>
+      <l>if (Settings[1] == 0)</l>
+      <l>    gen_rectangle2 (GoldenRegion, Golden[0], Golden[1], Golden[2], Golden[3], Golden[4])</l>
+      <l>    read_tuple ('template-image.tup', TemplateFile)</l>
+      <l>    read_image (ReferenceOriginal, TemplateFile)</l>
+      <l>    select_obj (ReferenceOriginal, ReferenceImage, 1)</l>
+      <l>    count_channels (ReferenceImage, ReferenceChannels)</l>
+      <l>    if (ReferenceChannels == 3)</l>
+      <l>        rgb1_to_gray (ReferenceImage, ReferenceGray)</l>
+      <l>    elseif (ReferenceChannels == 1)</l>
+      <l>        copy_obj (ReferenceImage, ReferenceGray, 1, 1)</l>
+      <l>    else</l>
+      <l>        access_channel (ReferenceImage, ReferenceGray, 1)</l>
+      <l>    endif</l>
+      <l>    get_image_type (ReferenceGray, ReferenceType)</l>
+      <l>    if (ReferenceType != 'byte')</l>
+      <l>        scale_image_max (ReferenceGray, ReferenceGray)</l>
+      <l>    endif</l>
+      <l>    reduce_domain (ReferenceGray, GoldenRegion, Template)</l>
+      <l>    create_shape_model (Template, 'auto', -rad(180), rad(360), 'auto', 'auto', 'use_polarity', Settings[4], Settings[5], Model)</l>
+      <l>    write_shape_model (Model, Settings[0])</l>
+      <l>else</l>
+      <l>    read_shape_model (Settings[0], Model)</l>
+      <l>endif</l>
+      <l>find_shape_model (Gray, Model, -rad(180), rad(360), Settings[2], 0, Settings[3], 'least_squares', 0, 0.9, Rows, Columns, Angles, Scores)</l>
+      <c>* Optional reference measurement after native shape matching.</c>
+      <c>* A score and alignment still come from find_shape_model. When requested,</c>
+      <c>* use the nearest connected dark component's intensity-threshold centroid.</c>
+      <l>PoseRows := Rows</l>
+      <l>PoseColumns := Columns</l>
+      <l>if (Settings[6] &gt; 0 and |Scores| &gt; 0)</l>
+      <l>    threshold (Gray, Dark, 0, Settings[6] - 1)</l>
+      <l>    connection (Dark, Components)</l>
+      <l>    select_shape (Components, Significant, 'area', 'and', Golden[3] * Golden[4] * 0.25, Golden[3] * Golden[4] * 3.2)</l>
+      <l>    area_center (Significant, Area, CentersRow, CentersColumn)</l>
+      <l>    if (|CentersRow| &gt; 0)</l>
+      <l>        for Index := 0 to |Scores| - 1 by 1</l>
+      <l>            Distances := (CentersRow - PoseRows[Index]) * (CentersRow - PoseRows[Index]) + (CentersColumn - PoseColumns[Index]) * (CentersColumn - PoseColumns[Index])</l>
+      <l>            tuple_min (Distances, Distance)</l>
+      <l>            if (Distance &lt; 225)</l>
+      <l>                tuple_find (Distances, Distance, Nearest)</l>
+      <l>                Rows[Index] := CentersRow[Nearest[0]]</l>
+      <l>                Columns[Index] := CentersColumn[Nearest[0]]</l>
+      <l>            endif</l>
+      <l>        endfor</l>
+      <l>    endif</l>
+      <l>endif</l>
+      <l>write_tuple (Rows, 'rows.tup')</l>
+      <l>write_tuple (Columns, 'columns.tup')</l>
+      <l>write_tuple (Angles, 'angles.tup')</l>
+      <l>write_tuple (Scores, 'scores.tup')</l>
+      <l>get_shape_model_contours (ModelContours, Model, 1)</l>
+      <l>for Index := 0 to |Scores| - 1 by 1</l>
+      <l>    vector_angle_to_rigid (0, 0, 0, PoseRows[Index], PoseColumns[Index], Angles[Index], Pose)</l>
+      <l>    affine_trans_contour_xld (ModelContours, Transformed, Pose)</l>
+      <l>    write_object (Transformed, 'match-' + (Index + 1)$'d' + '.hobj')</l>
+      <l>endfor</l>
+      <l>clear_shape_model (Model)</l>
+    </body>
+    <docu id="main">
+      <parameters />
+    </docu>
+  </procedure>
+</hdevelop>

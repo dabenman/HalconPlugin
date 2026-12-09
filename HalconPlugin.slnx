@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HalconPlugin.Contracts/HalconPlugin.Contracts.csproj" />
+    <Project Path="src/HalconPlugin.Server/HalconPlugin.Server.csproj" />
+    <Project Path="src/HalconPlugin.Worker/HalconPlugin.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HalconPlugin.Tests/HalconPlugin.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HALCON Plugin result v2 (v1 compatible)",
+  "type": "object",
+  "required": [
+    "state",
+    "verification"
+  ],
+  "properties": {
+    "state": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "timed_out",
+        "cancelled"
+      ]
+    },
+    "algorithm": {
+      "enum": [
+        null,
+        "matched",
+        "no_match"
+      ]
+    },
+    "verification": {
+      "enum": [
+        "not_evaluated",
+        "pass",
+        "fail"
+      ]
+    },
+    "code": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "data": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "detections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/detection"
+          }
+        }
+      }
+    },
+    "artifacts": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "failed",
+              "timed_out",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "algorithm"
+        ],
+        "properties": {
+          "algorithm": {
+            "enum": [
+              "matched",
+              "no_match"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "state": {
+            "const": "completed"
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "detections"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "point": {
+      "type": "object",
+      "required": [
+        "row",
+        "column"
+      ],
+      "properties": {
+        "row": {
+          "type": "number"
+        },
+        "column": {
+          "type": "number"
+        }
+      }
+    },
+    "detection": {
+      "type": "object",
+      "required": [
+        "detection_id",
+        "model_id",
+        "row",
+        "column",
+        "angle",
+        "score",
+        "contour_artifact",
+        "contours"
+      ],
+      "properties": {
+        "detection_id": {
+          "type": "string"
+        },
+        "model_id": {
+          "type": "string"
+        },
+        "row": {
+          "type": "number"
+        },
+        "column": {
+          "type": "number"
+        },
+        "angle": {
+          "type": "number"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "contour_artifact": {
+          "type": "string"
+        },
+        "contours": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/point"
+            }
+          }
+        }
+      }
+    }
+  }
+}

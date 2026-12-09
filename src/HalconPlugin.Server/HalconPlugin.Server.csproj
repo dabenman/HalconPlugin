@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><NoWarn>$(NoWarn);MCPEXP003</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../HalconPlugin.Contracts/HalconPlugin.Contracts.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.2" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.3" />
+    <PackageReference Include="ModelContextProtocol.Extensions.Apps" Version="2.4.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="app/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../plugin/skills/halcon-development/SKILL.md" Link="guide/halcon-development.md"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../plugin/skills/halcon-development/references/execution.md" Link="guide/halcon-execution.md"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../plugin/skills/halcon-development/templates/*" Link="templates/%(Filename)%(Extension)"
+      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

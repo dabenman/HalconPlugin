@@ -1,0 +1,2 @@
+get_system ('version', Version)
+write_tuple (Version, 'version.tup')

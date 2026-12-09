@@ -1,0 +1,7 @@
+read_tuple ('image.tup', ImageFile)
+read_image (Original, ImageFile)
+select_obj (Original, Image, 1)
+get_image_size (Image, Width, Height)
+get_image_type (Image, PixelType)
+count_channels (Image, Channels)
+write_tuple ([Width, Height, PixelType, Channels], 'image-info.tup')

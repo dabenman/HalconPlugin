@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "MVTec.HalconDotNet": {
+        "type": "Direct",
+        "requested": "[26111.0.0, )",
+        "resolved": "26111.0.0",
+        "contentHash": "ugLY1gOQsGJen+DznYPzWhVzjdX27M/3Q3pi0kUsqtgjNOic5xUB4HWDfOoE9JsYQcomXRnz8lxEawywIBlhWw=="
+      },
+      "MVTec.HScriptEngineDotNet": {
+        "type": "Direct",
+        "requested": "[26111.0.0, )",
+        "resolved": "26111.0.0",
+        "contentHash": "/HZ4vgnWnh7/MBBt+05QUxG2bZOU1jSLT1xGiZ4+Qvg4aMHvqDmw/Xbwi47cYd7qyTsbtPSzNJ0dBOBz86Lb+w==",
+        "dependencies": {
+          "MVTec.HalconDotNet": "26111.0.0"
+        }
+      },
+      "halconplugin.contracts": {
+        "type": "Project"
+      }
+    },
+    "net10.0/win-x64": {}
+  }
+}

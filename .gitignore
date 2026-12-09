@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.packages/
+.scratch/
+dist/
+TestResults/
+**/__pycache__/
+workspaces/

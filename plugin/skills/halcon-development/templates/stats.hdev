@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hdevelop file_version="1.2" halcon_version="26.11.1.0">
+<procedure name="main">
+<interface/>
+<body>
+<l>read_tuple ('image.tup', ImageFile)</l>
+<l>read_image (Original, ImageFile)</l>
+<l>select_obj (Original, Image, 1)</l>
+<l>get_image_size (Image, Width, Height)</l>
+<l>get_image_type (Image, PixelType)</l>
+<l>count_channels (Image, Channels)</l>
+<l>write_tuple ([Width, Height, PixelType, Channels], 'image-info.tup')</l>
+</body>
+<docu id="main"><parameters/></docu>
+</procedure>
+</hdevelop>

@@ -1,0 +1,75 @@
+* The native shape model uses the centre of the golden region as its origin.
+read_tuple ('image.tup', ImageFile)
+read_tuple ('golden.tup', Golden)
+read_tuple ('shape.tup', Settings)
+read_image (Original, ImageFile)
+select_obj (Original, Image, 1)
+count_channels (Image, Channels)
+if (Channels == 3)
+    rgb1_to_gray (Image, Gray)
+elseif (Channels == 1)
+    copy_obj (Image, Gray, 1, 1)
+else
+    access_channel (Image, Gray, 1)
+endif
+get_image_type (Gray, PixelType)
+if (PixelType != 'byte')
+    scale_image_max (Gray, Gray)
+endif
+if (Settings[1] == 0)
+    gen_rectangle2 (GoldenRegion, Golden[0], Golden[1], Golden[2], Golden[3], Golden[4])
+    read_tuple ('template-image.tup', TemplateFile)
+    read_image (ReferenceOriginal, TemplateFile)
+    select_obj (ReferenceOriginal, ReferenceImage, 1)
+    count_channels (ReferenceImage, ReferenceChannels)
+    if (ReferenceChannels == 3)
+        rgb1_to_gray (ReferenceImage, ReferenceGray)
+    elseif (ReferenceChannels == 1)
+        copy_obj (ReferenceImage, ReferenceGray, 1, 1)
+    else
+        access_channel (ReferenceImage, ReferenceGray, 1)
+    endif
+    get_image_type (ReferenceGray, ReferenceType)
+    if (ReferenceType != 'byte')
+        scale_image_max (ReferenceGray, ReferenceGray)
+    endif
+    reduce_domain (ReferenceGray, GoldenRegion, Template)
+    create_shape_model (Template, 'auto', -rad(180), rad(360), 'auto', 'auto', 'use_polarity', Settings[4], Settings[5], Model)
+    write_shape_model (Model, Settings[0])
+else
+    read_shape_model (Settings[0], Model)
+endif
+find_shape_model (Gray, Model, -rad(180), rad(360), Settings[2], 0, Settings[3], 'least_squares', 0, 0.9, Rows, Columns, Angles, Scores)
+* Optional reference measurement after native shape matching.
+* A score and alignment still come from find_shape_model. When requested,
+* use the nearest connected dark component's intensity-threshold centroid.
+PoseRows := Rows
+PoseColumns := Columns
+if (Settings[6] > 0 and |Scores| > 0)
+    threshold (Gray, Dark, 0, Settings[6] - 1)
+    connection (Dark, Components)
+    select_shape (Components, Significant, 'area', 'and', Golden[3] * Golden[4] * 0.25, Golden[3] * Golden[4] * 3.2)
+    area_center (Significant, Area, CentersRow, CentersColumn)
+    if (|CentersRow| > 0)
+        for Index := 0 to |Scores| - 1 by 1
+            Distances := (CentersRow - PoseRows[Index]) * (CentersRow - PoseRows[Index]) + (CentersColumn - PoseColumns[Index]) * (CentersColumn - PoseColumns[Index])
+            tuple_min (Distances, Distance)
+            if (Distance < 225)
+                tuple_find (Distances, Distance, Nearest)
+                Rows[Index] := CentersRow[Nearest[0]]
+                Columns[Index] := CentersColumn[Nearest[0]]
+            endif
+        endfor
+    endif
+endif
+write_tuple (Rows, 'rows.tup')
+write_tuple (Columns, 'columns.tup')
+write_tuple (Angles, 'angles.tup')
+write_tuple (Scores, 'scores.tup')
+get_shape_model_contours (ModelContours, Model, 1)
+for Index := 0 to |Scores| - 1 by 1
+    vector_angle_to_rigid (0, 0, 0, PoseRows[Index], PoseColumns[Index], Angles[Index], Pose)
+    affine_trans_contour_xld (ModelContours, Transformed, Pose)
+    write_object (Transformed, 'match-' + (Index + 1)$'d' + '.hobj')
+endfor
+clear_shape_model (Model)
