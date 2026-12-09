@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "MVTec.HalconDotNetXL": {
+        "type": "Direct",
+        "requested": "[26111.0.0, )",
+        "resolved": "26111.0.0",
+        "contentHash": "BlJoODVklwEKUfgKo6vmIfUqennEqmK27HyB+ZLSLN8gmI4cADQTd6Dzd4sRDvTmLQ90P0G+jximndosp/Bgig=="
+      },
+      "halconplugin.contracts": {
+        "type": "Project"
+      }
+    },
+    "net10.0/win-x64": {}
+  }
+}

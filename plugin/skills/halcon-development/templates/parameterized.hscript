@@ -1,0 +1,109 @@
+* ============================================================================
+* 1. Tunable Parameters (Default Values)
+*    Edit parameters.json to fine-tune results without modifying this script.
+*    If parameters.json is missing, corrupted, or missing a key, these defaults
+*    are used automatically so the script still runs safely.
+* ============================================================================
+ThresholdMin := 0
+ThresholdMax := 128
+MinArea := 100.0
+Polarity := 'dark'
+
+* ============================================================================
+* 2. External Parameter Override (Fault-Tolerant Loader)
+* ============================================================================
+ParamFile := 'parameters.json'
+ParamSource := 'default'
+AppliedCount := 0
+file_exists (ParamFile, HasParamFile)
+if (HasParamFile)
+    try
+        read_dict (ParamFile, 'convert_json_arrays_to', 'tuple_if_possible', ParamDict)
+        get_dict_param (ParamDict, 'key_exists', 'threshold_min', HasKey)
+        if (HasKey)
+            try
+                get_dict_tuple (ParamDict, 'threshold_min', RawVal)
+                tuple_is_int (RawVal, IsInt)
+                tuple_is_real (RawVal, IsReal)
+                if (|RawVal| == 1 and (IsInt or IsReal))
+                    ThresholdMin := RawVal
+                    AppliedCount := AppliedCount + 1
+                endif
+            catch (ParamKeyErr)
+            endtry
+        endif
+        get_dict_param (ParamDict, 'key_exists', 'threshold_max', HasKey)
+        if (HasKey)
+            try
+                get_dict_tuple (ParamDict, 'threshold_max', RawVal)
+                tuple_is_int (RawVal, IsInt)
+                tuple_is_real (RawVal, IsReal)
+                if (|RawVal| == 1 and (IsInt or IsReal))
+                    ThresholdMax := RawVal
+                    AppliedCount := AppliedCount + 1
+                endif
+            catch (ParamKeyErr)
+            endtry
+        endif
+        get_dict_param (ParamDict, 'key_exists', 'min_area', HasKey)
+        if (HasKey)
+            try
+                get_dict_tuple (ParamDict, 'min_area', RawVal)
+                tuple_is_int (RawVal, IsInt)
+                tuple_is_real (RawVal, IsReal)
+                if (|RawVal| == 1 and (IsInt or IsReal))
+                    MinArea := RawVal
+                    AppliedCount := AppliedCount + 1
+                endif
+            catch (ParamKeyErr)
+            endtry
+        endif
+        get_dict_param (ParamDict, 'key_exists', 'polarity', HasKey)
+        if (HasKey)
+            try
+                get_dict_tuple (ParamDict, 'polarity', RawVal)
+                tuple_is_string (RawVal, IsStr)
+                if (|RawVal| == 1 and IsStr and RawVal != 'HNULL')
+                    Polarity := RawVal
+                    AppliedCount := AppliedCount + 1
+                endif
+            catch (ParamKeyErr)
+            endtry
+        endif
+        if (AppliedCount > 0)
+            ParamSource := 'external_file'
+        endif
+    catch (ParamFileErr)
+        ParamSource := 'fallback_on_error'
+    endtry
+endif
+
+* ============================================================================
+* 3. Core Algorithm (Uses Only Parameter Variables Above)
+* ============================================================================
+read_tuple ('image.tup', ImageFile)
+read_image (Original, ImageFile)
+select_obj (Original, Image, 1)
+count_channels (Image, Channels)
+if (Channels == 3)
+    rgb1_to_gray (Image, Gray)
+elseif (Channels == 1)
+    copy_obj (Image, Gray, 1, 1)
+else
+    access_channel (Image, Gray, 1)
+endif
+if (Polarity == 'light')
+    threshold (Gray, RawRegion, ThresholdMax, 255)
+else
+    threshold (Gray, RawRegion, ThresholdMin, ThresholdMax)
+endif
+connection (RawRegion, Connected)
+select_shape (Connected, Selected, 'area', 'and', MinArea, 999999999)
+area_center (Selected, Areas, Rows, Columns)
+count_obj (Selected, Count)
+write_object (Selected, 'detected-regions.hobj')
+write_tuple (Count, 'count.tup')
+write_tuple (Areas, 'areas.tup')
+write_tuple (Rows, 'rows.tup')
+write_tuple (Columns, 'columns.tup')
+write_tuple ([ParamSource, ThresholdMin, ThresholdMax, MinArea, Polarity], 'param-status.tup')

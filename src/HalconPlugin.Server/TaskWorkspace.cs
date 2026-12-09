@@ -20,7 +20,8 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             deliveries = store.List<Delivery>(session, "delivery").Select(d => new
             {
                 d.Id, d.RunId, d.ScriptVersionId, d.ExecutionState, d.Verification,
-                files = d.Files.Where(f => Path.GetExtension(f.Name) is ".hdev" or ".hscript" or ".zip")
+                files = d.Files.Where(f => Path.GetExtension(f.Name) is ".hdev" or ".hscript" or ".zip" ||
+                    f.Name.Equals("parameters.json", StringComparison.OrdinalIgnoreCase))
             }),
             interactions = store.List<Interaction>(session, "interaction"),
             assets = store.List<FileAsset>(session, "asset"), workspace = store.Workspace(session)
@@ -96,7 +97,7 @@ public sealed class TaskWorkspace(Store store, Projects projects)
     public ScriptFormat? ScriptFormatFor(string session) => store.Get<ScriptFormat>(session, "format", session);
 
     public ScriptVersion SaveScript(string session, string engine, string name, string script, SourceFile[]? dependencies,
-        string? userFormatStatement = null, string sourceFormat = "native")
+        string? userFormatStatement = null, string sourceFormat = "native", JsonElement? defaultParameters = null)
     {
         lock (projects.SyncRoot)
         {
@@ -105,6 +106,7 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             else if (sourceFormat != "native")
                 throw new PluginException("invalid_source_format", "Choose native or body source format.");
             ValidateSource(engine, name, script);
+            var normalizedDefaults = Contract.NormalizeParameterObject(defaultParameters);
             if (userFormatStatement is not null)
                 ChooseFormat(session, engine, userFormatStatement);
             var choice = ScriptFormatFor(session);
@@ -127,8 +129,10 @@ public sealed class TaskWorkspace(Store store, Projects projects)
                 File.WriteAllText(Path.Combine(folder, name), script);
                 foreach (var source in dependencies)
                     File.WriteAllText(Path.Combine(folder, source.Name), source.Text);
+                if (normalizedDefaults is not null)
+                    Contract.WritePretty(Path.Combine(folder, "parameters.json"), normalizedDefaults.Value);
                 var version = new ScriptVersion(id, session, name, engine, revision,
-                    Contract.Hash(Path.Combine(folder, name)), dependencies, DateTimeOffset.UtcNow, choice);
+                    Contract.Hash(Path.Combine(folder, name)), dependencies, DateTimeOffset.UtcNow, choice, normalizedDefaults);
                 store.Put(session, "script", id, version);
                 Contract.Write(Path.Combine(folder, "version.json"), version);
                 return version;
@@ -179,11 +183,13 @@ public sealed class TaskWorkspace(Store store, Projects projects)
     }
 
     public Run Run(string session, string scriptVersionId, InputBinding[]? inputs, SelectionUse[]? selections,
-        JsonElement? parameters, Output[] outputs, int timeout, bool prepareOnly = false, string? requestId = null)
+        JsonElement? parameters, Output[] outputs, int timeout, bool prepareOnly = false, string? requestId = null,
+        string variant = "auto")
     {
         lock (projects.SyncRoot)
         {
             var version = Script(session, scriptVersionId);
+            var effectiveParameters = Contract.MergeParameters(version.DefaultParameters, parameters);
             RunSubmission? submission = null;
             if (requestId is not null)
             {
@@ -191,7 +197,7 @@ public sealed class TaskWorkspace(Store store, Projects projects)
                     throw new PluginException("invalid_request_id", "Use a nonempty request ID of at most 300 characters.");
                 static string Hash(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
                 string key = Hash(requestId)[..32];
-                string fingerprint = Hash(JsonSerializer.Serialize(new { scriptVersionId, inputs, selections, parameters, outputs, timeout, prepareOnly }, Contract.Json));
+                string fingerprint = Hash(JsonSerializer.Serialize(new { scriptVersionId, inputs, selections, parameters = effectiveParameters, outputs, timeout, prepareOnly, variant }, Contract.Json));
                 var previous = store.Get<RunSubmission>(session, "run_submission", key);
                 if (previous is not null)
                 {
@@ -210,7 +216,48 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             var dependencies = version.Dependencies.Select(s => new ScriptDependency(s.Name, s.Text)).ToArray();
             var image = prepared.FirstOrDefault(input => input.ImageInfo is not null)?.ImageInfo;
             return projects.Start(session, image?.Id, version.Engine, "script", source, null, null, null,
-                null, outputs, parameters, dependencies, timeout, prepared, bound, version.Id, prepareOnly, submission);
+                null, outputs, effectiveParameters, dependencies, timeout, prepared, bound, version.Id, prepareOnly, submission, variant);
+        }
+    }
+
+    public Run TuneParameters(string session, string baseRunId, JsonElement parameters, bool replaceAll = false,
+        int timeout = 120, string? requestId = null, string? variant = null)
+    {
+        lock (projects.SyncRoot)
+        {
+            var baseRun = projects.GetRun(session, baseRunId);
+            if (baseRun.Input.Kind != "script" || string.IsNullOrWhiteSpace(baseRun.Input.ScriptVersionId))
+                throw new PluginException("invalid_run", "Fixed-script parameter tuning requires a base run created from a saved script version.");
+            var version = Script(session, baseRun.Input.ScriptVersionId);
+            var validatedOverrides = Contract.NormalizeParameterObject(parameters) ??
+                throw new PluginException("invalid_parameters", "Provide a JSON object of parameter values to tune.");
+            var merged = Contract.MergeParameters(baseRun.Input.Parameters ?? version.DefaultParameters, validatedOverrides, replaceAll);
+            string effectiveVariant = variant ?? baseRun.Input.Variant ?? "auto";
+            RunSubmission? submission = null;
+            if (requestId is not null)
+            {
+                if (string.IsNullOrWhiteSpace(requestId) || requestId.Length > 300)
+                    throw new PluginException("invalid_request_id", "Use a nonempty request ID of at most 300 characters.");
+                static string Hash(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+                string key = Hash(requestId)[..32];
+                string fingerprint = Hash(JsonSerializer.Serialize(new { baseRunId, scriptVersionId = version.Id, parameters = merged, replaceAll, timeout, variant = effectiveVariant }, Contract.Json));
+                var previous = store.Get<RunSubmission>(session, "run_submission", key);
+                if (previous is not null)
+                {
+                    if (previous.Fingerprint != fingerprint)
+                        throw new PluginException("idempotency_conflict", "This request ID already refers to different tuning parameters. Use a new ID for an intentional new run.");
+                    return projects.GetRun(session, previous.RunId);
+                }
+                submission = new(key, fingerprint, "");
+            }
+            string source = File.ReadAllText(Path.Combine(ScriptDirectory(session, version.Id), version.Name));
+            var dependencies = version.Dependencies.Select(s => new ScriptDependency(s.Name, s.Text)).ToArray();
+            var prepared = baseRun.Input.Inputs ?? [];
+            var bound = baseRun.Input.Bindings ?? [];
+            var outputs = baseRun.Input.Outputs ?? [];
+            var image = prepared.FirstOrDefault(input => input.ImageInfo is not null)?.ImageInfo ?? baseRun.Input.ImageInfo;
+            return projects.Start(session, image?.Id, version.Engine, "script", source, null, null, null,
+                null, outputs, merged, dependencies, timeout, prepared, bound, version.Id, false, submission, effectiveVariant);
         }
     }
 
@@ -248,22 +295,26 @@ public sealed class TaskWorkspace(Store store, Projects projects)
     }
 
     public Interaction Request(string session, string question, string[]? imageIds, string[]? operations,
-        string[]? roiPurposes = null)
+        string[]? roiPurposes = null, string? uiMode = null, UiModeOptions? uiOptions = null)
     {
         lock (projects.SyncRoot)
         {
             projects.Require(session);
             if (string.IsNullOrWhiteSpace(question))
                 throw new PluginException("question_required", "Explain what information is needed from the user.");
-            operations ??= ["rectangle", "rotated_rectangle", "polygon", "point", "line", "image", "answer"];
+            var mode = UiModeRegistry.Resolve(uiMode);
+            operations ??= mode.DefaultOperations;
             if (operations.Length == 0 || operations.Any(op => op is not
                 ("rectangle" or "rotated_rectangle" or "polygon" or "point" or "line" or "image" or "answer")))
                 throw new PluginException("invalid_operation", "Choose supported selection operations.");
             // Agents may serialize an omitted optional list as []; both mean the task's images.
             if (imageIds is null || imageIds.Length == 0)
                 imageIds = projects.View(session).Images.Select(i => i.Id).ToArray();
+            imageIds = imageIds.Distinct().ToArray();
             foreach (string image in imageIds)
                 projects.Image(session, image);
+            if (imageIds.Length < mode.MinImages)
+                throw new PluginException("image_required", $"UI mode '{mode.Id}' requires at least {mode.MinImages} imported images.");
             bool allowsDrawing = operations.Any(op => op is not ("image" or "answer"));
             if (roiPurposes is { Length: > 0 })
             {
@@ -275,13 +326,50 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             if (imageIds.Length == 0 && allowsDrawing &&
                 !operations.Contains("image"))
                 throw new PluginException("image_required", "Import the task image before asking for a selection, or allow the user to provide an image.");
-            var request = new Interaction(Contract.Id(), session, question, imageIds.Distinct().ToArray(),
+            UiModeOptions? normalizedOptions = NormalizeUiOptions(mode, imageIds, roiPurposes, uiOptions);
+            var request = new Interaction(Contract.Id(), session, question, imageIds,
                 operations.Distinct().ToArray(), "pending", 1,
-                RoiPurposes: roiPurposes is { Length: > 0 } ? roiPurposes : null);
+                RoiPurposes: roiPurposes is { Length: > 0 } ? roiPurposes : null,
+                UiMode: mode.Id == "single" ? null : mode.Id,
+                UiOptions: normalizedOptions);
             store.Put(session, "interaction", request.Id, request);
             WriteRecord(session, "interactions/" + request.Id + ".json", request);
             return request;
         }
+    }
+
+    static UiModeOptions? NormalizeUiOptions(UiModeDefinition mode, string[] imageIds, string[]? roiPurposes, UiModeOptions? options)
+    {
+        string[]? purposeImages = options?.RoiPurposeImageIds is { Length: > 0 } pi ? pi : null;
+        if (purposeImages is not null)
+        {
+            if (roiPurposes is null || purposeImages.Length != roiPurposes.Length ||
+                purposeImages.Any(id => string.IsNullOrWhiteSpace(id) || !imageIds.Contains(id)))
+                throw new PluginException("invalid_ui_options", "roiPurposeImageIds must match roiPurposes length and reference valid imageIds.");
+        }
+        if (mode.Id == "single") return purposeImages is null ? null : new UiModeOptions(RoiPurposeImageIds: purposeImages);
+        if (mode.Id == "split")
+        {
+            string refId = string.IsNullOrWhiteSpace(options?.ReferenceImageId) ? imageIds[0] : options.ReferenceImageId;
+            if (!imageIds.Contains(refId))
+                throw new PluginException("invalid_ui_options", "referenceImageId must be one of the interaction's imageIds.");
+            return new UiModeOptions(ReferenceImageId: refId, RoiPurposeImageIds: purposeImages);
+        }
+        if (mode.Id == "pairs")
+        {
+            int minPairs = options?.MinPairs ?? 3;
+            if (minPairs is < 1 or > 50)
+                throw new PluginException("invalid_ui_options", "minPairs must be between 1 and 50.");
+            return new UiModeOptions(MinPairs: minPairs, RoiPurposeImageIds: purposeImages);
+        }
+        if (mode.Id == "stack")
+        {
+            string[]? labels = options?.LayerLabels is { Length: > 0 }
+                ? options.LayerLabels.Select(l => (l ?? "").Trim()).ToArray()
+                : null;
+            return new UiModeOptions(SharedRoi: options?.SharedRoi ?? true, LayerLabels: labels, RoiPurposeImageIds: purposeImages);
+        }
+        return purposeImages is null ? null : new UiModeOptions(RoiPurposeImageIds: purposeImages);
     }
 
     public Interaction Interaction(string session, string id)
@@ -308,6 +396,24 @@ public sealed class TaskWorkspace(Store store, Projects projects)
                 throw new PluginException("invalid_answer", "Submit completed or cancelled with a stable submission ID.");
             var selected = answer.State == "cancelled" ? [] : answer.Selections;
             var supplemental = answer.State == "cancelled" ? [] : answer.SupplementalSelections ?? [];
+            var pairs = answer.State == "cancelled" ? null : answer.Pairs;
+            if (answer.State == "completed" && request.UiMode == "pairs")
+            {
+                int minPairs = request.UiOptions?.MinPairs ?? 3;
+                if (pairs is null || pairs.Length < minPairs)
+                    throw new PluginException("pairs_required", $"Provide at least {minPairs} complete Left/Right point pairs.");
+                var pairSelections = new List<RoiRevisionRef>();
+                foreach (var pair in pairs)
+                {
+                    var left = projects.Selection(session, pair.Left.Id, pair.Left.Revision, confirmed: false);
+                    var right = projects.Selection(session, pair.Right.Id, pair.Right.Revision, confirmed: false);
+                    if (left.ImageId == right.ImageId)
+                        throw new PluginException("invalid_selection", "Each point pair must link points on two different images.");
+                    pairSelections.Add(pair.Left);
+                    pairSelections.Add(pair.Right);
+                }
+                if (selected.Length == 0) selected = pairSelections.ToArray();
+            }
             if (answer.State == "completed" && request.RoiPurposes is { Length: > 0 } purposes &&
                 (selected.Length != purposes.Length || selected.Select(reference => reference.Id).Distinct().Count() != purposes.Length))
                 throw new PluginException("roi_count_mismatch", $"Choose exactly {purposes.Length} distinct ROIs, one for each requested purpose.");
@@ -331,6 +437,7 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             var result = request with { State = answer.State, Revision = request.Revision + 1,
                 Selections = selected, SelectedImageIds = answer.State == "cancelled" ? [] : answer.ImageIds,
                 SelectionSnapshots = confirmed.ToArray(), SupplementalSelections = supplemental,
+                Pairs = pairs,
                 RoiAssignments = answer.State == "completed" && request.RoiPurposes is { } requested
                     ? requested.Zip(selected, (purpose, selection) => new RoiPurposeAssignment(purpose, selection)).ToArray()
                     : null,
@@ -394,6 +501,8 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             string entry = version?.Name ?? run!.Input.Script!;
             var files = new[] { entry }.Concat(version?.Dependencies.Select(d => d.Name) ?? run!.Input.Dependencies ?? [])
                 .Concat(run?.Input.Inputs?.Select(i => i.File) ?? []);
+            if (run is null && File.Exists(Path.Combine(source, "parameters.json")))
+                files = files.Concat(["parameters.json"]);
             if (run is not null)
                 files = files.Concat(new[] { run.Input.Image, "inputs.json", "image.tup", "parameters.json", "references.json" }
                     .OfType<string>().Where(name => File.Exists(Path.Combine(source, name))))
@@ -434,7 +543,9 @@ public sealed class TaskWorkspace(Store store, Projects projects)
                 string readme = Path.Combine(directory, readmeName);
                 File.WriteAllText(readme, "HALCON portable delivery\nKeep this directory together.\n" +
                     "Open the native script with this directory as the working directory.\n" +
-                    "Inputs, parameters, confirmed selections and procedures are included.\n" +
+                    "Inputs, parameters (parameters.json), confirmed selections and procedures are included.\n" +
+                    "Tune algorithm parameters by editing parameters.json without modifying the native script.\n" +
+                    "If parameters.json is missing or invalid, parameterized scripts fall back to their top-of-script defaults.\n" +
                     "No plugin service is required; a compatible HALCON runtime and license are required.\n" +
                     (run is null ? "Not executed. Bind task inputs before executing source that reads snapshot files.\n" : ""));
                 delivered.Add(new(readmeName, readme, "text/plain", new FileInfo(readme).Length, Contract.Hash(readme)));
@@ -469,9 +580,10 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             {
                 if (Regex.IsMatch(line, @"'[A-Za-z]:[/\\]|'\\\\"))
                     throw new PluginException("nonportable_source", "Native source contains an absolute path. Bind the original as an input and use a relative name before delivery.");
-                var read = Regex.Match(line, @"^\s*read_(?:tuple|object|image|dict|shape_model|ncc_model|metrology_model)\s*\([^']*'([^']+)'");
+                var read = Regex.Match(line,
+                    @"^\s*(?:read_(?:tuple|dict|shape_model|ncc_model|metrology_model)\s*\(\s*'([^']+)'|read_(?:object|image)\s*\(\s*[^,']+,\s*'([^']+)')");
                 if (!read.Success) continue;
-                string name = read.Groups[1].Value;
+                string name = read.Groups[1].Success ? read.Groups[1].Value : read.Groups[2].Value;
                 if (name.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(name) ||
                     (!File.Exists(Path.Combine(directory, name)) && !producedFiles.Contains(name)))
                     throw new PluginException("delivery_dependency_missing", "Missing relative input " + name +

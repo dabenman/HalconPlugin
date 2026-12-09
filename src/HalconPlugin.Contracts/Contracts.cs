@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace HalconPlugin;
@@ -7,9 +9,17 @@ namespace HalconPlugin;
 public static class Contract
 {
     public const int Version = 2;
+    public const int StandardMaxDimension = 32768;
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
+
+    public static readonly JsonSerializerOptions PrettyJson = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
     public static string Id() => Guid.NewGuid().ToString("N");
@@ -25,6 +35,36 @@ public static class Contract
 
     public static void Write<T>(string path, T value) =>
         File.WriteAllText(path, JsonSerializer.Serialize(value, Json));
+
+    public static void WritePretty<T>(string path, T value) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(value, PrettyJson));
+
+    public static JsonElement? NormalizeParameterObject(JsonElement? parameters)
+    {
+        if (parameters is null || parameters.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            return null;
+        if (parameters.Value.ValueKind != JsonValueKind.Object)
+            throw new PluginException("invalid_parameters", "Parameters must be a JSON object.");
+        return parameters.Value.Clone();
+    }
+
+    public static JsonElement? MergeParameters(JsonElement? baseParameters, JsonElement? overrides, bool replaceAll = false)
+    {
+        var normalizedBase = NormalizeParameterObject(baseParameters);
+        var normalizedOverrides = NormalizeParameterObject(overrides);
+        if (replaceAll)
+            return normalizedOverrides ?? JsonSerializer.SerializeToElement(new { });
+        if (normalizedBase is null)
+            return normalizedOverrides;
+        if (normalizedOverrides is null)
+            return normalizedBase;
+        var merged = new JsonObject();
+        foreach (var property in normalizedBase.Value.EnumerateObject())
+            merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        foreach (var property in normalizedOverrides.Value.EnumerateObject())
+            merged[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        return JsonSerializer.SerializeToElement(merged);
+    }
 
     public static string Leaf(string name)
     {
@@ -118,7 +158,7 @@ public record Geometry(double Row = 0, double Column = 0, double HalfWidth = 0, 
 }
 
 public record ImageInfo(string Id, string Code, string Name, string Source, string Sha256, int Width, int Height,
-    string PixelType, int Channels, int ImageCount, int PreviewWidth, int PreviewHeight);
+    string PixelType, int Channels, int ImageCount, int PreviewWidth, int PreviewHeight, bool RequiresXl = false);
 
 public record Roi(string Id, string ImageId, string Code, string Name, string Role, Geometry Geometry,
     int Revision, int? ConfirmedRevision, bool Deleted = false)
@@ -138,12 +178,13 @@ public record Job(int SchemaVersion, string Id, string Kind, string Engine = "hs
     string? Image = null, ImageInfo? ImageInfo = null, Roi[]? Templates = null, Roi[]? Search = null,
     Roi[]? Exclude = null, ShapeOptions? Shape = null, ModelSnapshot[]? Models = null, Output[]? Outputs = null,
     JsonElement? Parameters = null, string[]? Dependencies = null, string? ScriptSha256 = null, int TimeoutSeconds = 120,
-    JobInput[]? Inputs = null, SelectionBinding[]? Bindings = null, string? ScriptVersionId = null, bool Preview = true);
+    JobInput[]? Inputs = null, SelectionBinding[]? Bindings = null, string? ScriptVersionId = null, bool Preview = true,
+    string Variant = "standard");
 public record JobResult(string State, string? Code = null, string? Message = null, object? Data = null,
     string? Algorithm = null, string Verification = "not_evaluated", Artifact[]? Artifacts = null);
 public record Run(string Id, string SessionId, DateTimeOffset Created, Job Input, JobResult Result);
 public record Session(string Id, string Name, string PreviewPolicy, bool Closed = false);
 public record SessionView(Session Session, ImageInfo[] Images, Roi[] Rois, RunSummary[] Runs, ModelSnapshot[] Models,
     Feedback[] Feedback);
-public record RunSummary(string Id, string Status, string? Algorithm, DateTimeOffset Created, string? ImageId);
+public record RunSummary(string Id, string Status, string? Algorithm, DateTimeOffset Created, string? ImageId, string Variant = "standard");
 public record EngineProbe(string Engine, string Variant, string? NativeVersion, string? ManagedVersion, string Architecture);

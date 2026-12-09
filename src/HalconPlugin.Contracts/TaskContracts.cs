@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace HalconPlugin;
 
 public record TaskNote(string Summary, string[] Facts, string[] OpenQuestions, int Revision);
@@ -11,16 +13,23 @@ public record RunSubmission(string Id, string Fingerprint, string RunId);
 public record SourceFile(string Name, string Text);
 public record ScriptFormat(string Engine, string Source, string UserStatement);
 public record ScriptVersion(string Id, string SessionId, string Name, string Engine, int Revision,
-    string Sha256, SourceFile[] Dependencies, DateTimeOffset Created, ScriptFormat? Format = null);
+    string Sha256, SourceFile[] Dependencies, DateTimeOffset Created, ScriptFormat? Format = null,
+    JsonElement? DefaultParameters = null);
+public record UiModeOptions(string? ReferenceImageId = null, bool SharedRoi = false, int? MinPairs = null,
+    string[]? LayerLabels = null, string[]? RoiPurposeImageIds = null);
+public record RoiRevisionRef(string Id, int Revision);
+public record RoiPurposeAssignment(string Purpose, RoiRevisionRef Selection);
+public record RoiPairRef(string Name, RoiRevisionRef Left, RoiRevisionRef Right);
 public record Interaction(string Id, string SessionId, string Question, string[] ImageIds,
     string[] Operations, string State, int Revision, RoiRevisionRef[]? Selections = null,
     string? Answer = null, string? SubmissionId = null, DateTimeOffset? Completed = null,
     string[]? SelectedImageIds = null, Roi[]? SelectionSnapshots = null,
-    string[]? RoiPurposes = null, RoiPurposeAssignment[]? RoiAssignments = null, RoiRevisionRef[]? SupplementalSelections = null);
-public record RoiRevisionRef(string Id, int Revision);
-public record RoiPurposeAssignment(string Purpose, RoiRevisionRef Selection);
+    string[]? RoiPurposes = null, RoiPurposeAssignment[]? RoiAssignments = null,
+    RoiRevisionRef[]? SupplementalSelections = null,
+    string? UiMode = null, UiModeOptions? UiOptions = null, RoiPairRef[]? Pairs = null);
 public record InteractionAnswer(string Id, int Revision, string SubmissionId, string State,
-    RoiRevisionRef[] Selections, string[] ImageIds, string? Answer = null, RoiRevisionRef[]? SupplementalSelections = null);
+    RoiRevisionRef[] Selections, string[] ImageIds, string? Answer = null,
+    RoiRevisionRef[]? SupplementalSelections = null, RoiPairRef[]? Pairs = null);
 public record DeliveryFile(string Name, string Path, string MimeType, long Bytes, string Sha256);
 public record Delivery(string Id, string SessionId, string? ScriptVersionId, string? RunId,
     string ExecutionState, string Verification, DeliveryFile[] Files);

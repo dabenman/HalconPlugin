@@ -6,15 +6,24 @@ Use the selected native engine and a zero-argument `main`. Paths are relative to
 
 The task must have a user-confirmed script format. When unspecified, use `halcon_choose_script_format` and wait for an accepted native answer, or ask in Chat if unsupported. When the user explicitly chose the format in Chat, pass their literal words in `halcon_save_script.userFormatStatement`. Subsequent revisions reuse that task choice. Each source version records the choice provenance.
 
-`halcon_save_script` saves `engine`, `name`, `script` and optional `dependencies` as a version. Use `sourceFormat=body` for HALCON statements; .NET serializes a native HDevelop main while preserving comment asterisks. `sourceFormat=native` preserves a complete file. Each dependency has a file name and native source text. Use a new version to revise source. `halcon_read_script` reads the exact version.
+`halcon_save_script` saves `engine`, `name`, `script`, optional `dependencies`, and optional `defaultParameters` (a JSON object matching the script's top-of-script tunable defaults) as a version. Use `sourceFormat=body` for HALCON statements; .NET serializes a native HDevelop main while preserving comment asterisks. `sourceFormat=native` preserves a complete file. Each dependency has a file name and native source text. Use a new version to revise source. `halcon_read_script` reads the exact version.
 
-`halcon_deliver_script` accepts exactly one of `scriptVersionId` or `runId`. It returns a native source plus a complete portable directory/ZIP. Link both in Chat. Keep all adjacent files and execute with that directory as the working directory. Input copies, relative input pointers, parameters and selection objects are included for prepared/completed runs. Absolute source paths and known missing literal inputs are rejected. Dynamic paths still require actual execution verification.
+## Parameterized scripts and fixed-script tuning
+
+Every generated algorithm script (`.hdev` and `.hscript`) should separate tunable parameters from core algorithm logic:
+
+1. **Top-of-script defaults**: Declare all tunable parameters with safe default values at the very top of `main`.
+2. **Fault-tolerant external loader**: Immediately below the defaults, read `parameters.json` using `file_exists`, `try / read_dict ('parameters.json', 'convert_json_arrays_to', 'tuple_if_possible', ParamDict) / catch`, and per-key `get_dict_param (ParamDict, 'key_exists', ..., HasKey)` + `get_dict_tuple` + type validation (`tuple_is_int`/`tuple_is_real` for numbers, `tuple_is_string` and `!= 'HNULL'` for strings). If `parameters.json` is missing, malformed JSON, or lacks/corrupts a key, the script must not fail and must cleanly keep its top-of-script default value. Track `ParamSource` (`'external_file'`, `'default'`, or `'fallback_on_error'`) when helpful. See `halcon_get_template(name="parameterized", engine="hdev"|"hscript")`.
+3. **Pass `defaultParameters` on save**: Pass the same default parameter keys/values to `halcon_save_script.defaultParameters`. Runs automatically merge `defaultParameters` with any per-run `parameters` overrides into a pretty-printed `parameters.json` inside the run directory and portable delivery ZIP.
+4. **Fixed-script parameter tuning (`halcon_tune_parameters`)**: Once a script is approved and should remain unchanged, call `halcon_tune_parameters(sessionId, baseRunId, parameters)` to rerun the exact same `scriptVersionId`, inputs, confirmed selections, and outputs with merged parameter overrides (or `replaceAll=true`) without modifying script source.
+
+`halcon_deliver_script` accepts exactly one of `scriptVersionId` or `runId`. It returns a native source plus a complete portable directory/ZIP. Link both in Chat, and mention the delivered `parameters.json` (`parameters_file`) when present. Keep all adjacent files and execute with that directory as the working directory. Input copies, relative input pointers, parameters and selection objects are included for prepared/completed runs. Absolute source paths and known missing literal inputs are rejected. Dynamic paths still require actual execution verification.
 
 For an unexecuted script that needs bindings, use `halcon_prepare_script` with the same inputs, selections, parameters and output declarations as `halcon_run_script`. Poll until `not_executed`, then deliver by runId. No algorithm statements are executed during preparation. A self-contained source needing no input snapshots can be delivered directly by version.
 
 ## Bind inputs and selections
 
-`halcon_run_script` takes a saved `scriptVersionId`.
+`halcon_run_script` takes a saved `scriptVersionId` and optional `variant` (`"auto"` default, `"standard"`, or `"xl"`). In `"auto"` mode, any image exceeding `32768 px` (`requires_xl: true`) automatically routes to HALCON XL (`HDevEngine XL` / `halconxl.dll`), and HDevelop runs that fail due to Standard coordinate/size limits automatically retry on HALCON XL. Because MVTec HALCON 26.11 does not ship an XL build of `HScriptEngine`, XL execution requires `engine="hdev"` (requesting XL with `hscript` returns `xl_hscript_unsupported`).
 
 Pass a stable `requestId` when continuing an interaction or retrying a tool call.
 The same ID and arguments return the same run; changed arguments with that ID

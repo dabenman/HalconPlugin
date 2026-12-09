@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);HALCON_XL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../HalconPlugin.Worker/Program.cs" Link="Program.cs" />
+    <ProjectReference Include="../HalconPlugin.Contracts/HalconPlugin.Contracts.csproj" />
+    <PackageReference Include="MVTec.HalconDotNetXL" Version="26111.0.0" />
+  </ItemGroup>
+</Project>

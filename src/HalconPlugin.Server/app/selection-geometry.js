@@ -28,5 +28,51 @@ window.SelectionGeometry = {
         const angle = g.angle + Math.atan2(-(current.row - g.row), current.column - g.column) -
             Math.atan2(-(start.row - g.row), start.column - g.column);
         return { ...g, angle: Math.atan2(Math.sin(angle), Math.cos(angle)), shape: "rotated_rectangle" };
+    },
+    clampToImage(g, width, height) {
+        if (!g || !width || !height) return g;
+        const maxX = width - 1, maxY = height - 1;
+        const r = this.clone(g);
+        if (r.shape === "point") {
+            r.column = Math.max(0, Math.min(maxX, r.column));
+            r.row = Math.max(0, Math.min(maxY, r.row));
+            return r;
+        }
+        if ((r.shape === "line" || r.shape === "polygon") && Array.isArray(r.points) && r.points.length) {
+            r.points = r.points.map(p => ({
+                row: Math.max(0, Math.min(maxY, p.row)),
+                column: Math.max(0, Math.min(maxX, p.column))
+            }));
+            const rows = r.points.map(p => p.row), cols = r.points.map(p => p.column);
+            r.row = (Math.min(...rows) + Math.max(...rows)) / 2;
+            r.column = (Math.min(...cols) + Math.max(...cols)) / 2;
+            r.half_height = Math.max(0.5, (Math.max(...rows) - Math.min(...rows)) / 2);
+            r.half_width = Math.max(0.5, (Math.max(...cols) - Math.min(...cols)) / 2);
+            return r;
+        }
+        if (r.shape === "rectangle" || Math.abs(r.angle || 0) < 1e-9) {
+            const left = Math.max(0, Math.min(maxX - 1, r.column - r.half_width));
+            const right = Math.max(left + 1, Math.min(maxX, r.column + r.half_width));
+            const top = Math.max(0, Math.min(maxY - 1, r.row - r.half_height));
+            const bottom = Math.max(top + 1, Math.min(maxY, r.row + r.half_height));
+            r.column = (left + right) / 2;
+            r.row = (top + bottom) / 2;
+            r.half_width = Math.max(0.5, (right - left) / 2);
+            r.half_height = Math.max(0.5, (bottom - top) / 2);
+            return r;
+        }
+        const c = Math.abs(Math.cos(r.angle)), s = Math.abs(Math.sin(r.angle));
+        let extX = r.half_width * c + r.half_height * s;
+        let extY = r.half_width * s + r.half_height * c;
+        if (extX * 2 > maxX || extY * 2 > maxY) {
+            const k = Math.min(maxX / Math.max(1e-6, extX * 2), maxY / Math.max(1e-6, extY * 2));
+            r.half_width = Math.max(0.5, r.half_width * k);
+            r.half_height = Math.max(0.5, r.half_height * k);
+            extX = r.half_width * c + r.half_height * s;
+            extY = r.half_width * s + r.half_height * c;
+        }
+        r.column = Math.max(extX, Math.min(maxX - extX, r.column));
+        r.row = Math.max(extY, Math.min(maxY - extY, r.row));
+        return r;
     }
 };

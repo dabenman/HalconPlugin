@@ -29,10 +29,10 @@ public sealed partial class Tools
         Reply(() => tasks.ImportFile(sessionId, path, kind));
 
     [McpServerTool(Name = "halcon_save_script")]
-    [Description("Save source after the USER chose HScript or HDevelop. sourceFormat=body accepts HALCON statements and serializes native HDevelop XML in .NET; native preserves a complete original file. No default language. Quote an explicit choice in userFormatStatement, otherwise ask first. Saving does not execute.")]
+    [Description("Save source after the USER chose HScript or HDevelop. sourceFormat=body accepts HALCON statements and serializes native HDevelop XML in .NET; native preserves a complete original file. Pass defaultParameters (JSON object) matching the script's top-of-script tunable defaults so parameters.json is populated automatically on runs and deliveries. No default language. Quote an explicit choice in userFormatStatement, otherwise ask first. Saving does not execute.")]
     public CallToolResult SaveScript(string sessionId, string engine, string name, string script, SourceFile[]? dependencies = null,
-        string? userFormatStatement = null, string sourceFormat = "native") =>
-        Reply(() => tasks.SaveScript(sessionId, engine, name, script, dependencies, userFormatStatement, sourceFormat));
+        string? userFormatStatement = null, string sourceFormat = "native", JsonElement? defaultParameters = null) =>
+        Reply(() => tasks.SaveScript(sessionId, engine, name, script, dependencies, userFormatStatement, sourceFormat, defaultParameters));
 
     [McpServerTool(Name = "halcon_choose_script_format")]
     [Description("Record a format the user explicitly selected by passing engine (hdev/hscript) and their exact userFormatStatement. Without these, reuse a saved choice or ask the user. In Codex, ask_in_chat means show the host's request_user_input_async choice card when available, then wait for the answer before opening the ROI App.")]
@@ -74,36 +74,66 @@ public sealed partial class Tools
     public CallToolResult ReadScript(string sessionId, string scriptVersionId) => Reply(() => tasks.ReadScript(sessionId, scriptVersionId));
 
     [McpServerTool(Name = "halcon_run_script")]
-    [Description("Execute a saved native script with multiple named images/files/artifacts and confirmed selections. inputs.tup and binding-<name>.tup expose file names and selection geometry. Read the execution guide. The run uses immutable snapshots.")]
+    [Description("Execute a saved native script with multiple named images/files/artifacts and confirmed selections. inputs.tup and binding-<name>.tup expose file names and selection geometry. variant defaults to 'auto' (switches to HALCON XL automatically for >32768 px images or XL coordinate overflow on HDevelop; pass 'xl' or 'standard' to force). Read the execution guide. The run uses immutable snapshots.")]
     public CallToolResult RunScript(string sessionId, string scriptVersionId, Output[] outputs,
         InputBinding[]? inputs = null, SelectionUse[]? selections = null, JsonElement? parameters = null, int timeoutSeconds = 120,
-        string? requestId = null) =>
-        Reply(() => tasks.Run(sessionId, scriptVersionId, inputs, selections, parameters, outputs, timeoutSeconds, requestId: requestId));
+        string? requestId = null, string variant = "auto") =>
+        Reply(() => tasks.Run(sessionId, scriptVersionId, inputs, selections, parameters, outputs, timeoutSeconds, requestId: requestId, variant: variant));
 
     [McpServerTool(Name = "halcon_prepare_script")]
     [Description("Prepare all relative input files, parameters and confirmed selections for a saved script WITHOUT executing its source. Poll halcon_get_run until not_executed, then deliver by runId. The delivered directory is portable and does not require the plugin service.")]
     public CallToolResult PrepareScript(string sessionId, string scriptVersionId, Output[] outputs,
-        InputBinding[]? inputs = null, SelectionUse[]? selections = null, JsonElement? parameters = null, string? requestId = null) =>
-        Reply(() => tasks.Run(sessionId, scriptVersionId, inputs, selections, parameters, outputs, 120, prepareOnly: true, requestId: requestId));
+        InputBinding[]? inputs = null, SelectionUse[]? selections = null, JsonElement? parameters = null, string? requestId = null,
+        string variant = "auto") =>
+        Reply(() => tasks.Run(sessionId, scriptVersionId, inputs, selections, parameters, outputs, 120, prepareOnly: true, requestId: requestId, variant: variant));
+
+    [McpServerTool(Name = "halcon_tune_parameters")]
+    [Description("Fixed-script parameter tuning mode: rerun the exact same saved script version, inputs, confirmed selections, and outputs from a previous run with updated parameters.json values (zero script source edits). Merges parameters onto the base run's parameters unless replaceAll=true. Inherits the base run's Standard/XL variant unless variant is explicitly passed. Poll halcon_get_run until completion.")]
+    public CallToolResult TuneParameters(string sessionId, string baseRunId, JsonElement parameters,
+        bool replaceAll = false, int timeoutSeconds = 120, string? requestId = null, string? variant = null) =>
+        Reply(() =>
+        {
+            var run = tasks.TuneParameters(sessionId, baseRunId, parameters, replaceAll, timeoutSeconds, requestId, variant);
+            return new
+            {
+                id = run.Id,
+                session_id = run.SessionId,
+                created = run.Created,
+                base_run_id = baseRunId,
+                fixed_script_version_id = run.Input.ScriptVersionId,
+                fixed_script_sha256 = run.Input.ScriptSha256,
+                variant = run.Input.Variant,
+                merged_parameters = run.Input.Parameters,
+                input = run.Input,
+                result = run.Result
+            };
+        });
 
     [McpServerTool(Name = "halcon_evaluate_run")]
     [Description("Evaluate a completed run against explicit numeric checks and optionally one-to-one reference positions from an imported JSON asset. Stores separate verification evidence without changing native output coordinates. Reference JSON must contain an expected array of row/column objects.")]
     public CallToolResult EvaluateRun(string sessionId, string runId, NumericCheck[] checks,
         PositionCheck? positions, RunEvaluation evaluation) => Reply(() => evaluation.Evaluate(sessionId, runId, checks, positions));
 
-    [McpServerTool(Name = "halcon_request_interaction", Title = "提供影像資訊")]
+    [McpServerTool(Name = "halcon_list_ui_modes", ReadOnly = true)]
+    [Description("List all registered interactive UI modes (single, filmstrip, split, pairs, stack, and future modes) with guidance on when the AI should choose each mode for halcon_request_interaction.")]
+    public CallToolResult ListUiModes() => Reply(() => new { modes = UiModeRegistry.All });
+
+    [McpServerTool(Name = "halcon_request_interaction", Title = "Provide Visual Input")]
     [McpAppUi(ResourceUri = Workbench.Uri)]
-    [Description("Open the embedded image/ROI editor. Resolve script format first when needed. Supply imported image IDs and allowed operations; one roiPurposes entry per required ROI. After opening, end the setup turn and wait for the App's submission message. Read roi_assignments on the next turn. Proposing an ROI alone does not open this editor.")]
+    [Description("Open the embedded image/ROI editor. Choose uiMode to match the task (single, filmstrip, split, pairs, stack; call halcon_list_ui_modes to inspect all registered modes). Resolve script format first when needed. Supply imported image IDs and allowed operations; one roiPurposes entry per required ROI, and optional roiPurposeImageIds (parallel to roiPurposes) so clicking each ROI slot automatically switches focus to its target image. After opening, end the setup turn and wait for the App's submission message. Read roi_assignments or pairs on the next turn.")]
     public CallToolResult RequestInteraction(string sessionId, string question, string[]? imageIds = null,
-        string[]? operations = null, string[]? roiPurposes = null) =>
-        Reply(() => OpenInteraction(tasks.Request(sessionId, question, imageIds, operations, roiPurposes)));
+        string[]? operations = null, string[]? roiPurposes = null, string? uiMode = null,
+        string? referenceImageId = null, bool? sharedRoi = null, int? minPairs = null, string[]? layerLabels = null,
+        string[]? roiPurposeImageIds = null) =>
+        Reply(() => OpenInteraction(tasks.Request(sessionId, question, imageIds, operations, roiPurposes, uiMode,
+            new UiModeOptions(referenceImageId, sharedRoi ?? (uiMode == "stack"), minPairs, layerLabels, roiPurposeImageIds))));
 
     [McpServerTool(Name = "halcon_get_interaction", ReadOnly = true)]
     [Description("Read a pending, completed or cancelled visual question and its submitted selection/image references. Resume from its answer.")]
     public CallToolResult ReadInteraction(string sessionId, string interactionId) =>
         Reply(() => tasks.Interaction(sessionId, interactionId));
 
-    [McpServerTool(Name = "halcon_reopen_interaction", Title = "修改影像資訊")]
+    [McpServerTool(Name = "halcon_reopen_interaction", Title = "Edit Visual Input")]
     [McpAppUi(ResourceUri = Workbench.Uri)]
     [Description("Reopen a previous visual question to revise the input, retaining its earlier task history.")]
     public CallToolResult ReopenInteraction(string sessionId, string interactionId) =>
@@ -207,10 +237,14 @@ public sealed partial class Tools
             }
             else if (includeDelivery && run.Result.State != "running")
                 deliveryState = "run_failed";
-            var result = Result(new { run_id = run.Id, run.Result.State, run.Result.Algorithm, run.Result.Verification,
+            var parametersFile = delivery?.Files.FirstOrDefault(f => f.Name.Equals("parameters.json", StringComparison.OrdinalIgnoreCase));
+            var result = Result(new { run_id = run.Id, script_version_id = run.Input.ScriptVersionId,
+                variant = run.Input.Variant,
+                run.Result.State, run.Result.Algorithm, run.Result.Verification,
                 run.Result.Code, run.Result.Message, run.Result.Data, artifacts = run.Result.Artifacts,
                 delivery_state = deliveryState, delivery_error = deliveryError,
-                delivery_id = delivery?.Id, script_and_zip = delivery is null ? null : EntryFiles(delivery) });
+                delivery_id = delivery?.Id, script_and_zip = delivery is null ? null : EntryFiles(delivery),
+                parameters_file = parametersFile });
             if (delivery is not null)
                 foreach (var file in EntryFiles(delivery)) result.Content.Add(DeliveryLink(delivery, file));
             if (!showImages) return result;

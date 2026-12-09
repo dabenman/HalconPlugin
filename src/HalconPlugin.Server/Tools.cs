@@ -13,7 +13,7 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
     TaskWorkspace tasks)
 {
     [McpServerTool(Name = "halcon_get_environment", ReadOnly = true)]
-    [Description("Run live HALCON Standard engine probes and report version, license errors, architecture and XL capability.")]
+    [Description("Run live HALCON Standard and XL engine probes and report version, license errors, architecture and XL capability.")]
     public Task<CallToolResult> Environment() => Reply(() => worker.EnvironmentReport());
 
     [McpServerTool(Name = "halcon_search_knowledge", ReadOnly = true)]
@@ -58,7 +58,7 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
     [Description("Read images, ROI codes and revision numbers, runs, models and human feedback for the given session.")]
     public CallToolResult Session(string sessionId) => Reply(() => projects.View(sessionId));
 
-    [McpServerTool(Name = "halcon_open_workbench", Title = "HALCON 工作台", ReadOnly = true)]
+    [McpServerTool(Name = "halcon_open_workbench", Title = "HALCON Workbench", ReadOnly = true)]
     [McpAppUi(ResourceUri = Workbench.Uri)]
     [Description("Compatibility session viewer. For user visual questions prefer halcon_request_interaction inside Chat. Browser URLs are for explicit legacy/development use; they do not establish native embedded App integration.")]
     public CallToolResult Open(string sessionId) => Reply(() =>
@@ -69,7 +69,7 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
         return result;
     });
 
-    [McpServerResource(UriTemplate = Workbench.Uri, Name = "HALCON 工作台", MimeType = McpApps.HtmlMimeType)]
+    [McpServerResource(UriTemplate = Workbench.Uri, Name = "HALCON Workbench", MimeType = McpApps.HtmlMimeType)]
     public async Task<ReadResourceResult> Document()
     {
         return new ReadResourceResult
@@ -83,7 +83,7 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
 
     public sealed record AttachmentFile(string Name, string ResourceUri);
 
-    [McpServerTool(Name = "halcon_open_chat_attachment", Title = "用 HALCON 開啟附件")]
+    [McpServerTool(Name = "halcon_open_chat_attachment", Title = "Open Attachment in HALCON")]
     [McpAppUi(ResourceUri = Workbench.Uri, Visibility = ["app"])]
     [McpMeta("openai/ui", JsonValue = """{"entrypoints":[{"type":"file","extensions":[".png",".jpg",".jpeg",".bmp",".tif",".tiff",".gif",".webp",".jp2",".pnm",".pgm",".ppm",".hobj"]}]}""")]
     [Description("Open an attachment selected by the user in the Codex file viewer. The host grants original-file access only within that view. Necessary task previews are allowed by default; use local_only for an explicit local-only request.")]
@@ -135,19 +135,19 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
     public CallToolResult Propose(string sessionId, RoiEdit draft) => Reply(() => projects.SaveRoi(sessionId, draft));
 
     [McpServerTool(Name = "halcon_get_template", ReadOnly = true)]
-    [Description("Read the matching, stats or probe template in native hscript or hdev format.")]
+    [Description("Read the matching, stats, probe or parameterized template in native hscript or hdev format.")]
     public CallToolResult Template(string name, string engine) => Reply(() => new { name, engine, script = Projects.Template(name, engine) });
 
     [McpServerTool(Name = "halcon_start_run")]
-    [Description("Run a trusted local native HALCON script. Choose matching or script, and hscript or hdev. Matching accepts exact confirmed ROI references and defaults to the bundled script. Leave search empty for the full original image.")]
+    [Description("Run a trusted local native HALCON script. Choose matching or script, and hscript or hdev. variant defaults to 'auto' (switches to HALCON XL automatically for >32768 px images on HDevelop; pass 'xl' or 'standard' to force). Matching accepts exact confirmed ROI references and defaults to the bundled script. Leave search empty for the full original image.")]
     public CallToolResult Start(string sessionId, string engine, string kind, string? imageId = null,
         string? script = null, string[]? templates = null, string[]? search = null, string[]? exclude = null,
         ShapeOptions? shape = null, Output[]? outputs = null, JsonElement? parameters = null,
-        ScriptDependency[]? dependencies = null, int timeoutSeconds = 120) => Reply(() =>
+        ScriptDependency[]? dependencies = null, int timeoutSeconds = 120, string variant = "auto") => Reply(() =>
     {
         var run = projects.Start(sessionId, imageId, engine, kind, script, templates, search, exclude, shape,
-            outputs, parameters, dependencies, timeoutSeconds);
-        return new { run_id = run.Id, state = run.Result.State, input = run.Input };
+            outputs, parameters, dependencies, timeoutSeconds, variant: variant);
+        return new { run_id = run.Id, state = run.Result.State, variant = run.Input.Variant, input = run.Input };
     });
 
     [McpServerTool(Name = "halcon_get_run", ReadOnly = true)]

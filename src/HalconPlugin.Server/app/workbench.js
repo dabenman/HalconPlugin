@@ -1,22 +1,393 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const embedded = parent !== window, geo = window.SelectionGeometry;
+const I18N = {
+    en: {
+        title: "Visual Input · HALCON",
+        eyebrow: "HALCON / Visual Input",
+        loadingQuestion: "Loading question…",
+        defaultQuestion: "Please indicate the required visual information",
+        langGroup: "Language",
+        cancel: "Cancel",
+        editorSection: "Image selection",
+        imageList: "Select image",
+        loadImage: "Load image",
+        useAttachment: "Use attachment",
+        fit: "Fit",
+        zoomOut: "Zoom out",
+        zoomIn: "Zoom in",
+        zoomSelect: "Zoom level",
+        drawingTools: "Selection tools",
+        toolPan: "Select / Pan",
+        toolRectangle: "Rectangle",
+        toolRotatedRectangle: "Rotated rect",
+        toolPoint: "Point",
+        toolLine: "Line",
+        toolPolygon: "Polygon",
+        finishPolygon: "Finish polygon",
+        sceneAria: "Image and editable selections, arrow keys to pan, +/- to zoom",
+        preparingImage: "Preparing image…",
+        retryImage: "Reload image",
+        defaultHint: "Drag the box to move. Use handles to resize or rotate. Hold Space to pan.",
+        guidedSection: "Required ROIs",
+        setRois: "Set ROIs",
+        finishRoi: "Finish ROI",
+        cancelRoi: "Cancel edit",
+        guidedList: "Assigned ROIs",
+        extraRois: "Additional ROIs",
+        addExtraRoi: "＋ Add extra ROI",
+        yourSelections: "Your selections",
+        addNew: "Add",
+        useCurrentImage: "Use current image",
+        roiList: "Selected regions",
+        nameOptional: "Name (optional)",
+        extraRoiName: "Extra ROI name",
+        extraRoiFallback: "Extra ROI",
+        namePlaceholder: "Region A, Region B…",
+        exactCoords: "Exact coordinates",
+        coordRow: "Row",
+        coordColumn: "Column",
+        coordHalfWidth: "Half width",
+        coordHalfHeight: "Half height",
+        coordAngle: "CCW angle °",
+        saveSelection: "Save selection",
+        notesLabel: "Notes",
+        notesPlaceholder: "Add notes if needed",
+        roiHelp: "Check the regions to include. Any current edit is saved automatically on submit.",
+        completedSaved: "Selection saved",
+        retryResume: "Retry send to chat",
+        reopenEdit: "Edit selection",
+        returnTextAria: "Text returned to chat",
+        connecting: "Connecting…",
+        submitContinue: "Submit & continue",
+        confirmSubmit: "Confirm & submit",
+        shapes: { point: "Point", line: "Line", polygon: "Polygon", rectangle: "Rectangle", rotated_rectangle: "Rotated rect" },
+        hints: {
+            pan: "Click a region to edit. Drag corners to resize, outer handle to rotate. Drag empty area to pan.",
+            polygon: "Click vertices in order, then click Finish polygon. Press Esc to cancel.",
+            point: "Click to place a point, then drag to adjust.",
+            line: "Drag to define both endpoints, then use handles to adjust.",
+            rectangle: "Drag to draw a rectangle, then use corners to adjust.",
+            rotated_rectangle: "Draw a rectangle first, then drag the outer handle to rotate."
+        },
+        timeoutHost: "No response from the chat host. You can retry.",
+        loadingQuestionImage: "Loading question and image…",
+        imageNotLoaded: "Image failed to load. You can retry here; your edits are preserved.",
+        operationFailed: "Operation failed.",
+        useChatLink: "Please open this view from the active chat interaction.",
+        readyPrompt: "Provide the requested information, then submit to continue.",
+        loadingImageNamed: name => `Loading "${name}"…`,
+        noImagePrompt: "Please load an image for this task.",
+        loadingImage: "Loading image…",
+        localOnlyEmpty: "Image previews are restricted for this task. Confirm preview permission in chat or enter coordinates directly.",
+        localOnlyStatus: "Inline image preview is restricted for this task.",
+        noPreviewData: "No image preview data received. Please reload.",
+        cannotReadPreview: "Unable to load image preview.",
+        imageLoaded: "Image loaded. Edit selections and submit when ready.",
+        nameExtraRequired: "Please enter a name for the extra ROI.",
+        newSelection: "New selection",
+        newRegion: "New region",
+        includeAria: name => `Include ${name}`,
+        deleteLabel: "Delete",
+        deleteAria: name => `Delete ${name}`,
+        progress: (filled, total) => `Completed ${filled}/${total}`,
+        editingPrefix: "Editing ",
+        addingPrefix: "Adding ",
+        hintAdjust: "Drag the box or handles to adjust, then finish to return to the list.",
+        hintDraw: "Draw this ROI on the image.",
+        hintAllDone: "Edit any ROI below, or confirm and submit.",
+        hintNext: "Confirm a draft or add an ROI below.",
+        statusEditing: "Editing",
+        statusAdding: "Adding",
+        confirmRoi: "Confirm ROI",
+        editRoi: "Edit",
+        addRoi: "Add ROI",
+        roiSavedNext: "ROI saved. Continue to the next one.",
+        roiAllReady: "All ROIs are ready. Click \"Confirm & submit\" to continue the chat.",
+        selectionSaved: "Selection saved.",
+        deletedNamed: name => `Deleted "${name}".`,
+        completedSentCancelled: "Cancelled and sent to chat",
+        completedSent: "Sent back to chat",
+        completedCancelled: "Selection cancelled",
+        completedInfoSaved: "Information saved",
+        cancelledSummary: "You can return to chat to continue.",
+        submittedSummary: "\nThis information will be sent back to the conversation.",
+        listSep: ", ",
+        purposeSep: ": ",
+        extraPrefix: "Extra ROI: ",
+        continuation: (cancelled, question, names) =>
+            `I ${cancelled ? "cancelled" : "completed"} "${question}".` +
+            (names.length ? ` Provided ${names.join(", ")}.` : "") +
+            " Please continue with this information.",
+        sendingBack: "ROI saved. Sending back to this chat…",
+        sendFailedPrefix: "ROI saved. If chat did not continue, retry sending back. ",
+        sentAutoContinue: "Sent back to the conversation; it will continue automatically.",
+        noHostMessage: "Selection saved, but this host does not support sending messages automatically. Return to chat to continue.",
+        devPreviewSaved: "This is a development preview. Open via MCP App in chat for full flow; selections are saved.",
+        confirmStandalone: "Selection confirmed. You can return to chat to use it.",
+        reopenedStatus: "You can adjust selections and submit again.",
+        importingImage: "Importing image…",
+        filmPrev: "← Prev",
+        filmNext: "Next →",
+        splitSwap: "Edit Reference",
+        syncView: "Sync zoom/pan",
+        stackLightLabel: "Layer:",
+        stackBlend: "Blend",
+        cancelPendingPair: "Cancel current point",
+        serverErrors: {
+            invalid_roi: "Keep the ROI completely inside the original image.",
+            duplicate_name: "This image already has an ROI with that name.",
+            roi_count_mismatch: "Complete all required ROI slots before submitting.",
+            pairs_required: "Please complete the minimum number of Left/Right point pairs.",
+            answer_required: "Select an image or ROI, or enter a note before submitting.",
+            invalid_selection: "This selection is not valid for the current interaction.",
+            forbidden: "This view link has expired. Please reopen the interaction from chat.",
+            stale_revision: "This interaction was updated. Reloading the latest state.",
+            interaction_completed: "This interaction is already completed. Click Edit selection to revise.",
+            preview_forbidden: "Image preview is restricted for this session.",
+            source_unavailable: "Original image file could not be read.",
+            invalid_payload: "Invalid input data. Please retry.",
+            not_found: "Requested item was not found in this task."
+        }
+    },
+    "zh-Hant": {
+        title: "提供影像資訊 · HALCON",
+        eyebrow: "HALCON / 提供視覺資訊",
+        loadingQuestion: "正在讀取問題…",
+        defaultQuestion: "請指出這次需要的影像資訊",
+        langGroup: "語言",
+        cancel: "取消",
+        editorSection: "影像選取",
+        imageList: "選擇影像",
+        loadImage: "載入影像",
+        useAttachment: "使用聊天附件",
+        fit: "適應",
+        zoomOut: "縮小",
+        zoomIn: "放大",
+        zoomSelect: "縮放比例",
+        drawingTools: "選取工具",
+        toolPan: "選取／平移",
+        toolRectangle: "矩形",
+        toolRotatedRectangle: "旋轉矩形",
+        toolPoint: "點",
+        toolLine: "線",
+        toolPolygon: "多邊形",
+        finishPolygon: "完成多邊形",
+        sceneAria: "影像與可編輯選取，方向鍵平移，加減鍵縮放",
+        preparingImage: "正在準備影像…",
+        retryImage: "重新載入影像",
+        defaultHint: "拖曳框線移動選取。使用控制點縮放或旋轉。按住空白鍵可平移影像。",
+        guidedSection: "這次需要的 ROI",
+        setRois: "設定 ROI",
+        finishRoi: "完成 ROI",
+        cancelRoi: "取消本次編輯",
+        guidedList: "指定 ROI",
+        extraRois: "補充 ROI",
+        addExtraRoi: "＋ 補充 ROI",
+        yourSelections: "你的選取",
+        addNew: "新增",
+        useCurrentImage: "選用目前這張影像",
+        roiList: "選取區域",
+        nameOptional: "名稱（可不填）",
+        extraRoiName: "補充 ROI 名稱",
+        extraRoiFallback: "補充 ROI",
+        namePlaceholder: "區域 A、區域 B…",
+        exactCoords: "精確座標",
+        coordRow: "列 row",
+        coordColumn: "欄 column",
+        coordHalfWidth: "半寬",
+        coordHalfHeight: "半高",
+        coordAngle: "逆時針角度 °",
+        saveSelection: "儲存選取",
+        notesLabel: "補充說明",
+        notesPlaceholder: "需要補充時再填寫",
+        roiHelp: "勾選這次要提供的區域。送出時會自動儲存目前的編輯。",
+        completedSaved: "選取已保存",
+        retryResume: "重試送回對話",
+        reopenEdit: "修改選取",
+        returnTextAria: "返回對話的內容",
+        connecting: "正在連線…",
+        submitContinue: "送出並繼續",
+        confirmSubmit: "確認並送出",
+        shapes: { point: "點", line: "線", polygon: "多邊形", rectangle: "矩形", rotated_rectangle: "旋轉矩形" },
+        hints: {
+            pan: "點選區域即可編輯。拖曳邊角縮放，拖曳外側圓點旋轉。拖曳空白處可平移影像。",
+            polygon: "依序點選頂點，再按完成多邊形。Esc 可取消繪製。",
+            point: "點選位置，再拖曳調整。",
+            line: "拖曳指定線的兩端，再用控制點調整。",
+            rectangle: "拖曳畫出矩形，使用邊角調整。",
+            rotated_rectangle: "先畫出方框，再拖曳外側圓點旋轉。"
+        },
+        timeoutHost: "未收到對話主程式的回覆，可重試。",
+        loadingQuestionImage: "正在讀取這次問題與影像…",
+        imageNotLoaded: "影像尚未載入。可以在這裡重試，已提供的資訊會保留。",
+        operationFailed: "操作失敗。",
+        useChatLink: "請使用這次對話提供的互動連結。",
+        readyPrompt: "提供這次需要的資訊，完成後繼續對話。",
+        loadingImageNamed: name => `正在載入「${name}」…`,
+        noImagePrompt: "請載入這次需要的影像。",
+        loadingImage: "正在載入影像…",
+        localOnlyEmpty: "這次任務限制影像預覽。請在 Chat 確認是否允許必要的內嵌預覽，或直接提供座標。",
+        localOnlyStatus: "這次任務限制內嵌影像預覽。",
+        noPreviewData: "未收到影像預覽資料，請重新載入。",
+        cannotReadPreview: "無法讀取影像預覽。",
+        imageLoaded: "影像已載入，可編輯選取後送出。",
+        nameExtraRequired: "請為補充 ROI 命名。",
+        newSelection: "新選取",
+        newRegion: "新區域",
+        includeAria: name => `提供 ${name}`,
+        deleteLabel: "刪除",
+        deleteAria: name => `刪除 ${name}`,
+        progress: (filled, total) => `已完成 ${filled}／${total}`,
+        editingPrefix: "正在編輯 ",
+        addingPrefix: "正在新增 ",
+        hintAdjust: "拖曳方框或控制點調整，完成後回到清單。",
+        hintDraw: "在影像上畫出這個 ROI。",
+        hintAllDone: "可回頭編輯任一 ROI，或確認送出。",
+        hintNext: "從下方確認草稿或新增 ROI。",
+        statusEditing: "編輯中",
+        statusAdding: "新增中",
+        confirmRoi: "確認 ROI",
+        editRoi: "編輯",
+        addRoi: "新增 ROI",
+        roiSavedNext: "此 ROI 已保存。請繼續下一個。",
+        roiAllReady: "ROI 已收齊，請按「確認並送出」讓對話接續。",
+        selectionSaved: "選取已保留。",
+        deletedNamed: name => `已刪除「${name}」。`,
+        completedSentCancelled: "已取消，並送回對話",
+        completedSent: "已送回對話",
+        completedCancelled: "已取消這次選取",
+        completedInfoSaved: "資訊已保存",
+        cancelledSummary: "可以回到對話繼續討論。",
+        submittedSummary: "\n將這份資訊帶回原本的對話。",
+        listSep: "、",
+        purposeSep: "：",
+        extraPrefix: "補充 ROI：",
+        continuation: (cancelled, question, names) =>
+            "我已" + (cancelled ? "取消" : "完成") + "「" + question + "」。" +
+            (names.length ? "提供了 " + names.join("、") + "。" : "") +
+            "請根據這份資訊繼續。",
+        sendingBack: "ROI 已保存，正在送回這段對話…",
+        sendFailedPrefix: "ROI 已保存。若 Chat 尚未接續，可以重試送回對話。 ",
+        sentAutoContinue: "已送回原本的對話，會自動接續，不用再輸入「完成」。",
+        noHostMessage: "選取已保存；目前 host 沒有提供對話送出能力。可直接在這段 Chat 繼續，資訊不會遺失。",
+        devPreviewSaved: "這是開發預覽。正式互動請由 Chat 的 MCP App 開啟；選取資料已保存。",
+        confirmStandalone: "選取已確認，可以回到對話使用。",
+        reopenedStatus: "可以調整選取，再完成並繼續。",
+        importingImage: "正在匯入影像…",
+        filmPrev: "← 上一張",
+        filmNext: "下一張 →",
+        splitSwap: "切換編輯參考圖",
+        syncView: "同步縮放平移",
+        stackLightLabel: "光源圖層：",
+        stackBlend: "疊圖",
+        cancelPendingPair: "取消目前單邊點",
+        serverErrors: {
+            invalid_roi: "ROI 四個角必須完全落在原圖範圍內，請稍微往內調整後再試。",
+            duplicate_name: "這張影像已經有相同名稱的 ROI，請更換名稱。",
+            roi_count_mismatch: "請先完成所有指定欄位的 ROI 再送出。",
+            pairs_required: "請先完成至少所需組數的左右同名點配對再送出。",
+            answer_required: "請至少選擇影像、畫出 ROI 或填寫說明後再送出。",
+            invalid_selection: "目前的選取不符合這次互動的允許範圍或形狀。",
+            forbidden: "這個互動連結已失效，請回到對話重新開啟。",
+            stale_revision: "互動狀態已更新，請重新載入最新狀態。",
+            interaction_completed: "這次互動已完成；如需修改請按「修改選取」。",
+            preview_forbidden: "此任務設定為本機模式，限制內嵌影像預覽。",
+            source_unavailable: "無法讀取原始影像檔案。",
+            invalid_payload: "送出的資料格式不正確，請重試。",
+            not_found: "此任務中找不到對應的項目。"
+        }
+    }
+};
 const state = { token: embedded ? "" : location.hash.slice(1), task: null, interaction: null, imageId: "",
     roiId: "", geometry: null, dirty: false, chosen: new Set(), chosenImages: new Set(),
     assigned: [], draftPurpose: -1, activeSlot: null, extras: [], editing: false,
-    mode: "pan", scale: 1, offset: { x: 0, y: 0 }, host: {}, busy: false, sent: false, sending: false, imageReady: false };
+    mode: "pan", scale: 1, offset: { x: 0, y: 0 }, host: {}, busy: false, sent: false, sending: false, imageReady: false,
+    lang: "en", manualLang: null, lastStatus: null, pairs: [], pendingPairLeft: null };
 const pending = new Map();
+const previewCache = new Map();
 let sequence = 0, gesture = null, previewUrl, spaceDown = false, polygon = [];
 let contextVersion = 0, imageVersion = 0, hostReady = Promise.resolve();
 const scene = $("scene");
-const shapeNames = { point: "點", line: "線", polygon: "多邊形", rectangle: "矩形", rotated_rectangle: "旋轉矩形" };
+const L = () => I18N[state.lang] ?? I18N.en;
+const uiMode = () => state.interaction?.ui_mode || "single";
+const modeController = () => window.HalconUiModes?.get(uiMode()) ?? {};
+const refView = { imageId: "", scale: 1, offset: { x: 0, y: 0 } };
+const modeCtx = {
+    $, state, L, refView,
+    modeId: uiMode,
+    currentImage: () => currentImage(),
+    create: (...a) => create(...a),
+    shapeElement: (...a) => shapeElement(...a),
+    getCachedUrl: id => previewCache.get(state.token + ":" + id),
+    loadImageUrl: id => loadImageUrl(id),
+    switchImage: id => switchImage(id),
+    saveCurrent: () => saveCurrent(),
+    action: (...a) => action(...a),
+    deleteRoi: roi => deleteRoi(roi),
+    render: () => render(),
+    draw: () => draw(),
+    fit: () => fit(),
+    status: (...a) => status(...a),
+    report: err => report(err)
+};
+const shapeNames = () => L().shapes;
+const isChineseText = text => !!text && /[\u3400-\u9FFF\uF900-\uFAFF]/.test(text) && !/[\u3040-\u30FF]/.test(text);
+function detectLanguage() {
+    if (state.manualLang) return state.manualLang;
+    const sample = state.interaction
+        ? [state.interaction.question, ...(state.interaction.roi_purposes ?? [])].filter(Boolean).join(" ")
+        : (state.task?.session?.name ?? "");
+    return isChineseText(sample) ? "zh-Hant" : "en";
+}
+function applyLanguage(lang) {
+    state.lang = I18N[lang] ? lang : "en";
+    const t = L();
+    document.documentElement.lang = state.lang;
+    document.title = t.title;
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+        const value = t[el.dataset.i18n];
+        if (typeof value === "string") el.textContent = value;
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach(el => {
+        const value = t[el.dataset.i18nAria];
+        if (typeof value === "string") el.setAttribute("aria-label", value);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
+        const value = t[el.dataset.i18nPlaceholder];
+        if (typeof value === "string") el.placeholder = value;
+    });
+    document.querySelectorAll(".lang-switch button[data-lang]").forEach(btn => {
+        btn.setAttribute("aria-pressed", String(btn.dataset.lang === state.lang));
+    });
+    if (state.task) {
+        $("question").textContent = state.interaction?.question ?? t.defaultQuestion;
+        if (!state.imageReady && !$("empty").hidden) {
+            const img = currentImage();
+            if (state.task.session.preview_policy === "local_only" && embedded) $("emptyText").textContent = t.localOnlyEmpty;
+            else if (!$("retryImage").hidden) $("emptyText").textContent = t.imageNotLoaded;
+            else $("emptyText").textContent = img ? t.loadingImageNamed(img.name) : t.noImagePrompt;
+        }
+    }
+    setMode(state.mode);
+    if (state.lastStatus) {
+        const { key, args, error } = state.lastStatus;
+        const entry = t[key];
+        const msg = typeof entry === "function" ? entry(...args) : entry;
+        if (msg) status(msg, error, state.lastStatus);
+    }
+    render();
+}
 const currentImage = () => state.task?.images.find(i => i.id === state.imageId);
-const selections = () => state.task?.rois.filter(r => r.image_id === state.imageId) ?? [];
+const selections = () => {
+    const rois = state.task?.rois ?? [];
+    return modeController().sharedSelections ? rois : rois.filter(r => r.image_id === state.imageId);
+};
 const currentSelection = () => selections().find(r => r.id === state.roiId);
 const purposes = () => state.interaction?.roi_purposes ?? [];
 const guided = () => purposes().length > 0;
-const activeRoiName = () => purposes()[state.activeSlot] ?? ($("roiName").value.trim() || "補充 ROI");
-const allowedShapes = () => Object.keys(shapeNames).filter(shape => !state.interaction || state.interaction.operations.includes(shape));
+const activeRoiName = () => purposes()[state.activeSlot] ?? ($("roiName").value.trim() || L().extraRoiFallback);
+const allowedShapes = () => Object.keys(shapeNames()).filter(shape => !state.interaction || state.interaction.operations.includes(shape));
 const nextPurpose = () => purposes().findIndex((_, index) => !state.assigned[index]);
 const canAdd = () => !purposes().length || nextPurpose() >= 0;
 let lastShape = "";
@@ -32,14 +403,20 @@ function create(tag, attributes = {}) {
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
     return element;
 }
-function status(message, error = false) {
+function status(message, error = false, keyRef = null) {
+    state.lastStatus = keyRef;
     $("status").textContent = message;
     $("status").dataset.error = String(error);
+}
+function statusKey(key, error = false, ...args) {
+    const entry = L()[key];
+    const message = typeof entry === "function" ? entry(...args) : entry;
+    status(message, error, { key, args, error });
 }
 function report(error) {
     status(error.message || String(error), true);
     if (!state.imageReady && state.token) {
-        $("emptyText").textContent = "影像尚未載入。可以在這裡重試，已提供的資訊會保留。";
+        $("emptyText").textContent = L().imageNotLoaded;
         $("empty").hidden = false; $("retryImage").hidden = false;
     }
 }
@@ -47,7 +424,7 @@ function guard(action) { return event => Promise.resolve().then(() => action(eve
 function rpc(method, params) {
     const id = ++sequence;
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => { pending.delete(id); reject(new Error("未收到對話主程式的回覆，可重試。")); }, 20000);
+        const timer = setTimeout(() => { pending.delete(id); reject(new Error(L().timeoutHost)); }, 20000);
         pending.set(id, { resolve, reject, timer });
         parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
     });
@@ -64,10 +441,11 @@ if (embedded) {
                 const token = data.params._meta.view_token;
                 if (state.token !== token) {
                     ++imageVersion; state.imageReady = false; state.task = null; state.interaction = null;
-                    state.imageId = "";
-                    if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+                    state.imageId = ""; state.manualLang = null;
+                    for (const url of previewCache.values()) if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+                    previewCache.clear(); refView.imageId = "";
                     previewUrl = null; $("pixels").removeAttribute("href");
-                    $("emptyText").textContent = "正在讀取這次問題與影像…";
+                    $("emptyText").textContent = L().loadingQuestionImage;
                     $("empty").hidden = false; $("retryImage").hidden = true;
                 }
                 state.token = token;
@@ -96,9 +474,16 @@ if (embedded) {
         }).observe(document.body);
     }).catch(report);
 }
+function formatServerError(code, fallback) {
+    const localized = code && L().serverErrors?.[code];
+    return localized || fallback || L().operationFailed;
+}
 async function tool(name, args, token = state.token) {
     const result = await rpc("tools/call", { name, arguments: { viewToken: token, ...args } });
-    if (result.isError) throw new Error(result.structuredContent?.message ?? result.content?.[0]?.text ?? "操作失敗。");
+    if (result.isError) {
+        const sc = result.structuredContent;
+        throw new Error(formatServerError(sc?.error, sc?.message ?? result.content?.[0]?.text));
+    }
     return result;
 }
 async function action(name, payload = {}, token = state.token) {
@@ -107,11 +492,11 @@ async function action(name, payload = {}, token = state.token) {
     const response = await fetch("/api/action/" + name, { method: "POST",
         headers: { "Content-Type": "application/json", "X-Halcon-View": token }, body: JSON.stringify(payload) });
     const result = await response.json();
-    if (!response.ok) throw new Error(result.message);
+    if (!response.ok) throw new Error(formatServerError(result.error, result.message));
     return result;
 }
 async function load() {
-    if (!state.token) { status("請使用這次對話提供的互動連結。", true); return; }
+    if (!state.token) { statusKey("useChatLink", true); return; }
     const version = ++contextVersion, token = state.token;
     const context = await action("context", {}, token);
     if (version !== contextVersion || token !== state.token) return;
@@ -127,7 +512,12 @@ async function load() {
     }
     state.task = context.task;
     state.interaction = context.interaction;
-    $("question").textContent = state.interaction?.question ?? "請指出這次需要的影像資訊";
+    if (first) {
+        refView.imageId = ""; modeCtx.splitState = null; modeCtx.pairIds = null;
+        modeController().onActivate?.(modeCtx);
+    }
+    applyLanguage(detectLanguage());
+    $("question").textContent = state.interaction?.question ?? L().defaultQuestion;
     $("sessionName").textContent = state.task.session.name;
     if (first) {
         for (const selection of state.interaction?.selections ?? []) state.chosen.add(selection.id);
@@ -145,20 +535,45 @@ async function load() {
     for (const image of state.task.images) $("imageList").add(new Option(image.name, image.id));
     $("imageList").value = state.imageId;
     $("imageList").disabled = !state.task.images.length;
-    const operations = state.interaction?.operations ?? Object.keys(shapeNames).concat(["image", "answer"]);
+    const operations = state.interaction?.operations ?? Object.keys(shapeNames()).concat(["image", "answer"]);
     document.querySelectorAll("button[data-mode]").forEach(button => {
         button.hidden = button.dataset.mode !== "pan" && !operations.includes(button.dataset.mode);
     });
     $("imageChoice").hidden = !operations.includes("image");
     $("uploadLabel").hidden = guided() && !operations.includes("image");
     $("answerLabel").hidden = !operations.includes("answer");
-    const canDraw = Object.keys(shapeNames).some(shape => operations.includes(shape));
+    const canDraw = Object.keys(shapeNames()).some(shape => operations.includes(shape));
     $("roiForm").hidden = !canDraw;
     $("clear").hidden = !canDraw;
     render();
     if (first || oldId !== state.imageId || !previewUrl) await showImage();
     if (version !== contextVersion) return;
-    if (first && (state.imageReady || !state.task.images.length)) status("提供這次需要的資訊，完成後繼續對話。");
+    if (first && (state.imageReady || !state.task.images.length)) statusKey("readyPrompt");
+}
+async function loadImageUrl(imageId, token = state.token) {
+    const key = token + ":" + imageId;
+    if (previewCache.has(key)) return previewCache.get(key);
+    let url;
+    if (embedded) {
+        if (state.task?.session?.preview_policy === "local_only") return null;
+        const data = (await tool("halcon_ui_preview", { imageId }, token))._meta;
+        if (!data?.image || !data.mime_type) throw new Error(L().noPreviewData);
+        url = "data:" + data.mime_type + ";base64," + data.image;
+    } else {
+        const response = await fetch("/api/preview/" + imageId, { headers: { "X-Halcon-View": token } });
+        if (!response.ok) throw new Error(L().cannotReadPreview);
+        url = URL.createObjectURL(await response.blob());
+    }
+    const decoded = new Image(); decoded.src = url; await decoded.decode();
+    previewCache.set(key, url);
+    return url;
+}
+async function switchImage(imageId) {
+    if (!imageId || state.imageId === imageId || state.busy || state.editing) return;
+    await saveCurrent(); reset(); setMode("pan");
+    state.imageId = imageId; $("imageList").value = imageId;
+    await showImage();
+    render();
 }
 async function showImage() {
     const image = currentImage(), version = ++imageVersion, token = state.token;
@@ -166,35 +581,21 @@ async function showImage() {
     scene.setAttribute("aria-busy", "true");
     document.querySelectorAll("button[data-mode]").forEach(b => b.disabled = b.dataset.mode !== "pan");
     $("pixels").removeAttribute("href");
-    $("emptyText").textContent = image ? "正在載入「" + image.name + "」…" : "請載入這次需要的影像。";
+    $("emptyText").textContent = image ? L().loadingImageNamed(image.name) : L().noImagePrompt;
     $("retryImage").hidden = true;
     $("empty").hidden = false;
-    if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
     if (!image) { $("imageMeta").textContent = ""; scene.setAttribute("aria-busy", "false"); return; }
     $("imageMeta").textContent = image.name + " · " + image.width + " × " + image.height + " · " + image.pixel_type;
-    status("正在載入影像…");
-    let url;
+    statusKey("loadingImage");
     try {
-        if (embedded) {
-            if (state.task.session.preview_policy === "local_only") {
-                $("emptyText").textContent = "這次任務限制影像預覽。請在 Chat 確認是否允許必要的內嵌預覽，或直接提供座標。";
-                scene.setAttribute("aria-busy", "false"); status("這次任務限制內嵌影像預覽。", true);
-                return;
-            }
-            const data = (await tool("halcon_ui_preview", { imageId: image.id }, token))._meta;
-            if (!data?.image || !data.mime_type) throw new Error("未收到影像預覽資料，請重新載入。");
-            url = "data:" + data.mime_type + ";base64," + data.image;
-        } else {
-            const response = await fetch("/api/preview/" + image.id, { headers: { "X-Halcon-View": token } });
-            if (!response.ok) throw new Error("無法讀取影像預覽。");
-            url = URL.createObjectURL(await response.blob());
-        }
-        const decoded = new Image(); decoded.src = url; await decoded.decode();
-        if (version !== imageVersion || token !== state.token || image.id !== state.imageId) {
-            if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+        if (embedded && state.task.session.preview_policy === "local_only") {
+            $("emptyText").textContent = L().localOnlyEmpty;
+            scene.setAttribute("aria-busy", "false"); statusKey("localOnlyStatus", true);
             return;
         }
+        const url = await loadImageUrl(image.id, token);
+        if (version !== imageVersion || token !== state.token || image.id !== state.imageId) return;
         previewUrl = url;
         $("pixels").setAttribute("href", previewUrl);
         $("pixels").setAttribute("width", image.width);
@@ -205,9 +606,9 @@ async function showImage() {
         $("useImage").checked = state.chosenImages.has(state.imageId);
         fit();
         render();
-        status("影像已載入，可編輯選取後送出。");
+        modeController().onImageLoaded?.(modeCtx);
+        statusKey("imageLoaded");
     } catch (error) {
-        if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
         if (version === imageVersion && token === state.token) report(error);
     } finally {
         if (version === imageVersion) scene.setAttribute("aria-busy", "false");
@@ -231,9 +632,11 @@ async function saveCurrent() {
     if (!state.dirty || !state.geometry) return currentSelection();
     const current = currentSelection();
     if (guided() && state.activeSlot === -1 && !$("roiName").value.trim())
-        throw new Error("請為補充 ROI 命名。");
+        throw new Error(L().nameExtraRequired);
+    const img = currentImage();
+    const cleanGeometry = img ? geo.clampToImage(state.geometry, img.width, img.height) : state.geometry;
     const roi = await action("save_roi", { id: current?.id, revision: current?.revision, image_id: state.imageId,
-        name: guided() ? activeRoiName() : ($("roiName").value || null), role: null, geometry: state.geometry });
+        name: guided() ? activeRoiName() : ($("roiName").value || null), role: null, geometry: cleanGeometry });
     const index = state.task.rois.findIndex(r => r.id === roi.id);
     if (index >= 0) state.task.rois[index] = roi;
     else state.task.rois.push(roi);
@@ -253,14 +656,17 @@ async function select(roi) {
     $("roiName").value = roi.name; form(roi.geometry); render();
 }
 function edited(g) {
+    const img = currentImage();
+    const bounded = img ? geo.clampToImage(g, img.width, img.height) : g;
     if (!state.geometry && !state.roiId) state.draftPurpose = guided() ? state.activeSlot : nextPurpose();
-    state.geometry = g; state.dirty = true;
+    state.geometry = bounded; state.dirty = true;
     if (!guided()) $("roiActions").hidden = false;
-    form(g); draw();
+    form(bounded); draw();
 }
 function transform() {
     $("world").setAttribute("transform", "translate(" + state.offset.x + " " + state.offset.y + ") scale(" + state.scale + ")");
     draw();
+    modeController().onTransform?.(modeCtx);
 }
 function syncZoom() {
     $("zoom").querySelector("[data-dynamic]")?.remove();
@@ -304,11 +710,11 @@ function fresh(shape, a, b = a) {
     if (shape === "line") base.points = [a, b];
     return base;
 }
-function shapeElement(g, selected, label) {
+function shapeElement(g, selected, label, customScale = state.scale) {
     const group = create("g");
     const style = { class: "selection-shape", stroke: selected ? "#ffbf59" : "#39c9ba", fill: selected ? "#ffbf59" : "#39c9ba" };
     let shape;
-    if (g.shape === "point") shape = create("circle", { ...style, cx: g.column, cy: g.row, r: 5 / state.scale });
+    if (g.shape === "point") shape = create("circle", { ...style, cx: g.column, cy: g.row, r: 5 / customScale });
     else if (g.shape === "line" || g.shape === "polygon") {
         shape = create(g.shape === "line" ? "polyline" : "polygon", { ...style,
             points: (g.points ?? []).map(p => p.column + "," + p.row).join(" ") });
@@ -321,8 +727,8 @@ function shapeElement(g, selected, label) {
     group.append(shape);
     if (label) {
         const p = g.points?.[0] ?? { row: g.row - (g.half_height || 0), column: g.column };
-        const text = create("text", { x: p.column, y: p.row - 9 / state.scale, class: "selection-label",
-            "font-size": 12 / state.scale, "stroke-width": 3 / state.scale });
+        const text = create("text", { x: p.column, y: p.row - 9 / customScale, class: "selection-label",
+            "font-size": 12 / customScale, "stroke-width": 3 / customScale });
         text.textContent = label; group.append(text);
     }
     return group;
@@ -359,6 +765,7 @@ function drawHandles(g) {
 }
 function draw() {
     $("rois").replaceChildren(); $("draft").replaceChildren(); $("handles").replaceChildren();
+    if (modeController().onDrawPrimary?.(modeCtx)) return;
     for (const roi of selections()) {
         if (roi.id === state.roiId) continue;
         if (guided() && !state.assigned.includes(roi.id) && !state.extras.includes(roi.id)) continue;
@@ -372,7 +779,7 @@ function draw() {
     }
     if (state.geometry) {
         const purpose = state.roiId ? state.assigned.indexOf(state.roiId) : state.draftPurpose;
-        const g = shapeElement(state.geometry, true, purposes()[purpose] ?? ($("roiName").value || "新選取"));
+        const g = shapeElement(state.geometry, true, purposes()[purpose] ?? ($("roiName").value || L().newSelection));
         g.onpointerdown = event => { if (state.mode === "pan" && !spaceDown) beginEdit(event, "move"); };
         $("draft").append(g); drawHandles(state.geometry);
     }
@@ -381,6 +788,7 @@ function draw() {
     $("finishPolygon").disabled = polygon.length < 3;
 }
 function render() {
+    const t = L();
     const hasGeometry = !!state.geometry || !!currentSelection();
     $("roiActions").hidden = !hasGeometry;
     const completed = state.interaction && state.interaction.state !== "pending";
@@ -395,7 +803,7 @@ function render() {
     $("roiList").hidden = guided();
     $("roiActions").hidden = !hasGeometry || guided();
     $("roiNameLabel").hidden = guided() && state.activeSlot !== -1;
-    $("roiNameCaption").textContent = guided() ? "補充 ROI 名稱" : "名稱（可不填）";
+    $("roiNameCaption").textContent = guided() ? t.extraRoiName : t.nameOptional;
     $("roiForm").hidden = !allowedShapes().length || (guided() && state.activeSlot === null);
     $("imageList").disabled = !state.task?.images.length || (guided() && state.activeSlot !== null);
     $("clear").disabled = state.editing || !canAdd() || !state.imageReady;
@@ -407,48 +815,50 @@ function render() {
     });
     $("complete").disabled = state.busy || state.editing || (guided() &&
         (purposes().length > filled || state.activeSlot !== null));
-    $("complete").textContent = guided() ? "確認並送出" : "送出並繼續";
+    $("complete").textContent = guided() ? t.confirmSubmit : t.submitContinue;
     if (completed) {
         const cancelled = state.interaction.state === "cancelled";
         $("completedIcon").textContent = cancelled ? "—" : "✓";
-        $("completedTitle").textContent = state.sent ? (cancelled ? "已取消，並送回對話" : "已送回對話")
-            : (cancelled ? "已取消這次選取" : "資訊已保存");
+        $("completedTitle").textContent = state.sent ? (cancelled ? t.completedSentCancelled : t.completedSent)
+            : (cancelled ? t.completedCancelled : t.completedInfoSaved);
         const names = selectionNames();
-        $("completedSummary").textContent = names.join("、") +
+        $("completedSummary").textContent = names.join(t.listSep) +
             (state.interaction.answer ? "\n" + state.interaction.answer : "") +
-            (cancelled ? "可以回到對話繼續討論。" : "\n將這份資訊帶回原本的對話。");
+            (cancelled ? t.cancelledSummary : t.submittedSummary);
     }
-    if (guided()) { renderGuided(filled); draw(); return; }
+    if (guided()) { renderGuided(filled); modeController().onRender?.(modeCtx); draw(); return; }
     $("roiList").replaceChildren();
     const rows = [...selections()];
-    if (hasDraft) rows.push({ id: "", name: $("roiName").value || "新區域", geometry: state.geometry });
+    if (hasDraft) rows.push({ id: "", name: $("roiName").value || t.newRegion, geometry: state.geometry });
     for (const roi of rows) {
         const li = document.createElement("li"), choose = document.createElement("button"), remove = document.createElement("button");
         li.dataset.current = String(roi.id === state.roiId);
         if (roi.id) {
             const check = document.createElement("input");
             check.type = "checkbox"; check.checked = state.chosen.has(roi.id);
-            check.setAttribute("aria-label", "提供 " + roi.name);
+            check.setAttribute("aria-label", t.includeAria(roi.name));
             check.onchange = () => check.checked ? state.chosen.add(roi.id) : state.chosen.delete(roi.id);
             li.append(check);
         }
-        choose.type = "button"; choose.textContent = roi.name + " · " + shapeNames[roi.geometry.shape];
+        choose.type = "button"; choose.textContent = roi.name + " · " + shapeNames()[roi.geometry.shape];
         choose.onclick = edit(() => roi.id ? select(roi) : setMode("pan"));
-        remove.type = "button"; remove.textContent = "刪除"; remove.className = "remove-roi";
-        remove.setAttribute("aria-label", "刪除 " + roi.name);
+        remove.type = "button"; remove.textContent = t.deleteLabel; remove.className = "remove-roi";
+        remove.setAttribute("aria-label", t.deleteAria(roi.name));
         remove.onclick = edit(() => deleteRoi(roi));
         li.append(choose, remove);
         $("roiList").append(li);
     }
+    modeController().onRender?.(modeCtx);
     draw();
 }
 function renderGuided(filled) {
+    const t = L();
     const active = state.activeSlot !== null, locked = active || state.editing || state.busy;
-    $("guidedProgress").textContent = "已完成 " + filled + "／" + purposes().length;
-    $("activeRoi").textContent = active ? (state.geometry ? "正在編輯 " : "正在新增 ") + activeRoiName() : "設定 ROI";
+    $("guidedProgress").textContent = t.progress(filled, purposes().length);
+    $("activeRoi").textContent = active ? (state.geometry ? t.editingPrefix : t.addingPrefix) + activeRoiName() : t.setRois;
     $("activeRoiHint").textContent = active
-        ? (state.geometry ? "拖曳方框或控制點調整，完成後回到清單。" : "在影像上畫出這個 ROI。")
-        : (filled === purposes().length ? "可回頭編輯任一 ROI，或確認送出。" : "從下方確認草稿或新增 ROI。");
+        ? (state.geometry ? t.hintAdjust : t.hintDraw)
+        : (filled === purposes().length ? t.hintAllDone : t.hintNext);
     $("finishRoi").hidden = !active;
     $("finishRoi").disabled = !state.geometry || state.editing || state.busy || !state.imageReady;
     $("cancelRoi").hidden = !active;
@@ -463,19 +873,19 @@ function renderGuided(filled) {
         li.append(label);
         if (selected) {
             const note = document.createElement("span");
-            note.textContent = state.geometry ? "編輯中" : "新增中";
+            note.textContent = state.geometry ? t.statusEditing : t.statusAdding;
             li.append(note);
         } else {
             const button = document.createElement("button");
-            button.textContent = proposed ? "確認 ROI" : roi ? "編輯" : "新增 ROI";
+            button.textContent = proposed ? t.confirmRoi : roi ? t.editRoi : t.addRoi;
             button.setAttribute("aria-label", button.textContent + " " + name);
             button.disabled = locked || !state.imageReady || ((!roi || proposed) && slot !== nextPurpose());
             button.onclick = edit(() => openSlot(slot, roi));
             li.append(button);
             if (roi) {
                 const remove = document.createElement("button");
-                remove.textContent = "刪除"; remove.className = "remove-roi";
-                remove.setAttribute("aria-label", "刪除 " + name);
+                remove.textContent = t.deleteLabel; remove.className = "remove-roi";
+                remove.setAttribute("aria-label", t.deleteAria(name));
                 remove.disabled = locked;
                 remove.onclick = edit(() => deleteRoi(roi));
                 li.append(remove);
@@ -497,16 +907,21 @@ async function openSlot(slot, roi) {
     if (!assigned && (slot < 0 ? nextPurpose() >= 0 : slot !== nextPurpose())) return;
     reset();
     state.activeSlot = slot;
-    if (roi) {
-        if (roi.image_id !== state.imageId) {
-            state.imageId = roi.image_id; $("imageList").value = state.imageId;
-            await showImage();
+    const targetImg = roi?.image_id ?? (slot >= 0 ? state.interaction?.ui_options?.roi_purpose_image_ids?.[slot] : null);
+    if (targetImg && targetImg !== state.imageId) {
+        state.imageId = targetImg; $("imageList").value = state.imageId;
+        if (modeCtx.splitState) {
+            modeCtx.splitState.editingRef = (targetImg === modeCtx.splitState.refId);
+            if (!modeCtx.splitState.editingRef) modeCtx.splitState.targetId = targetImg;
         }
+        await showImage();
+    }
+    if (roi) {
         await select(roi);
     } else {
         setMode(lastShape || allowedShapes().find(shape => shape.includes("rectangle")) || allowedShapes()[0]);
         if (slot === -1) { render(); $("roiName").focus(); }
-        else scene.focus({ preventScroll: true });
+        else { render(); scene.focus({ preventScroll: true }); }
     }
 }
 function closeSlot() {
@@ -518,8 +933,7 @@ $("finishRoi").onclick = edit(async () => {
     const roi = await saveCurrent();
     if (roi && state.activeSlot !== null && state.activeSlot >= 0) state.assigned[state.activeSlot] = roi.id;
     closeSlot();
-    status(nextPurpose() >= 0 ? "此 ROI 已保存。請繼續下一個。"
-        : "ROI 已收齊，請按「確認並送出」讓對話接續。");
+    statusKey(nextPurpose() >= 0 ? "roiSavedNext" : "roiAllReady");
     requestAnimationFrame(() => {
         const next = nextPurpose();
         const control = next >= 0 ? $("guidedList").children[next]?.querySelector("button") : $("complete");
@@ -531,11 +945,7 @@ $("addExtraRoi").onclick = edit(() => openSlot(-1));
 function setMode(mode) {
     state.mode = mode; scene.dataset.mode = mode;
     document.querySelectorAll("button[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
-    const hints = { pan: "點選區域即可編輯。拖曳邊角縮放，拖曳外側圓點旋轉。拖曳空白處可平移影像。",
-        polygon: "依序點選頂點，再按完成多邊形。Esc 可取消繪製。", point: "點選位置，再拖曳調整。",
-        line: "拖曳指定線的兩端，再用控制點調整。", rectangle: "拖曳畫出矩形，使用邊角調整。",
-        rotated_rectangle: "先畫出方框，再拖曳外側圓點旋轉。" };
-    $("gestureHint").textContent = hints[mode];
+    $("gestureHint").textContent = L().hints[mode];
 }
 function edit(action) {
     return guard(async () => {
@@ -565,6 +975,12 @@ document.querySelectorAll("button[data-mode]").forEach(button => button.onclick 
     }
     return arm(button.dataset.mode);
 }));
+document.querySelectorAll(".lang-switch button[data-lang]").forEach(button => {
+    button.onclick = () => {
+        state.manualLang = button.dataset.lang;
+        applyLanguage(state.manualLang);
+    };
+});
 $("fit").onclick = fit;
 $("zoomOut").onclick = () => { if (state.imageReady) zoom(Math.max(.05, state.scale / 1.2)); };
 $("zoomIn").onclick = () => { if (state.imageReady) zoom(Math.min(12, state.scale * 1.2)); };
@@ -574,10 +990,10 @@ $("useImage").onchange = () => $("useImage").checked ? state.chosenImages.add(st
 $("roiName").oninput = () => {
     if (state.geometry) state.dirty = true;
     if (guided() && state.activeSlot === -1)
-        $("activeRoi").textContent = (state.geometry ? "正在編輯 " : "正在新增 ") + activeRoiName();
+        $("activeRoi").textContent = (state.geometry ? L().editingPrefix : L().addingPrefix) + activeRoiName();
 };
 $("clear").onclick = edit(() => arm(lastShape || allowedShapes().find(shape => shape.includes("rectangle")) || allowedShapes()[0]));
-$("saveRoi").onclick = edit(async () => { await saveCurrent(); status("選取已保留。"); });
+$("saveRoi").onclick = edit(async () => { await saveCurrent(); statusKey("selectionSaved"); });
 async function deleteRoi(roi) {
     if (roi.id) {
         await action("delete_roi", { id: roi.id, revision: roi.revision });
@@ -589,7 +1005,7 @@ async function deleteRoi(roi) {
     }
     if (roi.id === state.roiId) reset();
     setMode("pan");
-    status("已刪除「" + roi.name + "」。");
+    statusKey("deletedNamed", false, roi.name);
 }
 for (const id of ["row", "column", "halfWidth", "halfHeight", "angle"]) $(id).oninput = () => {
     if ($("row").value === "" || $("column").value === "") return;
@@ -619,11 +1035,12 @@ scene.onwheel = event => {
 scene.onpointerdown = event => {
     if (!currentImage() || !state.imageReady || event.button !== 0 || state.busy || state.editing) return;
     const point = project(event);
+    const bounded = clamp(point);
+    if (point.row === bounded.row && point.column === bounded.column && modeController().onPrimaryClick?.(modeCtx, point)) return;
     if (state.mode === "pan" || spaceDown) {
         gesture = { kind: "pan", startScreen: screenPoint(event), offset: structuredClone(state.offset) };
         scene.setPointerCapture(event.pointerId); return;
     }
-    const bounded = clamp(point);
     if ((guided() && (state.activeSlot === null || state.geometry)) ||
         point.row !== bounded.row || point.column !== bounded.column) return;
     if (state.mode === "polygon") {
@@ -692,20 +1109,20 @@ scene.addEventListener("keydown", event => {
 });
 addEventListener("keyup", event => { if (event.code === "Space") spaceDown = false; });
 function selectionNames() {
+    const t = L();
+    if (state.interaction.pairs?.length) return state.interaction.pairs.map(p => p.name);
     const names = (state.interaction.selections ?? []).map((ref, index) => {
         const name = state.task.rois.find(roi => roi.id === ref.id)?.name ?? ref.id;
         const purpose = purposes()[index];
-        return purpose ? purpose + "：" + name : name;
+        return purpose ? purpose + t.purposeSep + name : name;
     });
     for (const ref of state.interaction.supplemental_selections ?? [])
-        names.push("補充 ROI：" + (state.task.rois.find(roi => roi.id === ref.id)?.name ?? ref.id));
+        names.push(t.extraPrefix + (state.task.rois.find(roi => roi.id === ref.id)?.name ?? ref.id));
     return names;
 }
 function continuation() {
     const r = state.interaction, names = selectionNames();
-    return "我已" + (r.state === "cancelled" ? "取消" : "完成") + "「" + r.question + "」。" +
-        (names.length ? "提供了 " + names.join("、") + "。" : "") +
-        "請根據這份資訊繼續。";
+    return L().continuation(r.state === "cancelled", r.question, names);
 }
 async function resume() {
     if (!state.interaction || state.sending || state.sent) return;
@@ -714,12 +1131,13 @@ async function resume() {
         state.sending = true;
         $("resume").disabled = true;
         $("reopen").disabled = true;
-        status("ROI 已保存，正在送回這段對話…");
+        statusKey("sendingBack");
         try {
             const context = { session_id: state.interaction.session_id, interaction_id: state.interaction.id,
                 revision: state.interaction.revision, submission_id: state.interaction.submission_id,
                 state: state.interaction.state, selections: state.interaction.selections,
                 roi_assignments: state.interaction.roi_assignments,
+                pairs: state.interaction.pairs,
                 supplemental_selections: state.interaction.supplemental_selections, answer: state.interaction.answer };
             if (state.host.updateModelContext)
                 await rpc("ui/update-model-context", { content: [{ type: "text", text: JSON.stringify(context) }] });
@@ -727,14 +1145,14 @@ async function resume() {
             if (state.host.experimental?.["openai/message"]) params._meta = { "openai/message": { target: "active", send: true } };
             await rpc("ui/message", params);
             state.sent = true; $("resume").hidden = true;
-            $("completedTitle").textContent = state.interaction.state === "cancelled" ? "已取消，並送回對話" : "已送回對話";
+            $("completedTitle").textContent = state.interaction.state === "cancelled" ? L().completedSentCancelled : L().completedSent;
             await action("host_status", { host_info: state.hostInfo, embedded: true, can_message: true,
                 can_update_context: !!state.host.updateModelContext, continuation: "message_acknowledged",
                 interaction_id: state.interaction.id, revision: state.interaction.revision });
         } catch (error) {
-            if (!state.sent) status("ROI 已保存。若 Chat 尚未接續，可以重試送回對話。 " + (error.message || error), true);
+            if (!state.sent) status(L().sendFailedPrefix + (error.message || error), true);
         } finally {
-            if (state.sent) status("已送回原本的對話，會自動接續，不用再輸入「完成」。");
+            if (state.sent) statusKey("sentAutoContinue");
             state.sending = false;
             $("resume").disabled = false;
             $("reopen").disabled = false;
@@ -742,10 +1160,10 @@ async function resume() {
         return;
     }
     if (embedded) {
-        status("選取已保存；目前 host 沒有提供對話送出能力。可直接在這段 Chat 繼續，資訊不會遺失。", true);
+        statusKey("noHostMessage", true);
         return;
     }
-    status("這是開發預覽。正式互動請由 Chat 的 MCP App 開啟；選取資料已保存。");
+    statusKey("devPreviewSaved");
 }
 async function submit(cancelled) {
     if (state.busy || state.editing || !state.task || (!cancelled && guided() && state.activeSlot !== null)) return;
@@ -755,18 +1173,21 @@ async function submit(cancelled) {
         if (!state.interaction) {
             const refs = [...state.chosen].map(id => state.task.rois.find(r => r.id === id)).filter(Boolean);
             await action("confirm", refs.map(r => ({ id: r.id, revision: r.revision })));
-            status("選取已確認，可以回到對話使用。"); return;
+            statusKey("confirmStandalone"); return;
         }
         state.submissionId ??= Array.from(crypto.getRandomValues(new Uint8Array(16)),
             byte => byte.toString(16).padStart(2, "0")).join("");
+        const modeSubmit = (!cancelled && modeController().buildSubmit?.(modeCtx)) || {};
         const ids = purposes().length ? state.assigned : [...state.chosen];
-        const refs = ids.map(id => state.task.rois.find(r => r.id === id)).filter(Boolean)
+        const refs = modeSubmit.selections ?? ids.map(id => state.task.rois.find(r => r.id === id)).filter(Boolean)
             .map(r => ({ id: r.id, revision: r.revision }));
         const supplemental = state.extras.map(id => state.task.rois.find(r => r.id === id)).filter(Boolean)
             .map(r => ({ id: r.id, revision: r.revision }));
+        const finalImageIds = modeSubmit.imageIds ?? [...state.chosenImages];
         state.interaction = await action("complete", { id: state.interaction.id, revision: state.interaction.revision,
             submission_id: state.submissionId, state: cancelled ? "cancelled" : "completed",
-            selections: refs, supplemental_selections: supplemental, image_ids: [...state.chosenImages], answer: $("answer").value || null });
+            selections: refs, supplemental_selections: supplemental, pairs: modeSubmit.pairs ?? null,
+            image_ids: finalImageIds, answer: $("answer").value || null });
         render(); await resume();
     } finally { state.busy = false; $("cancel").disabled = false; render(); }
 }
@@ -776,12 +1197,12 @@ $("resume").onclick = guard(resume);
 $("reopen").onclick = guard(async () => {
     state.interaction = await action("reopen"); state.sent = false; state.submissionId = null;
     $("resume").hidden = false; $("returnText").hidden = true; render();
-    status("可以調整選取，再完成並繼續。");
+    statusKey("reopenedStatus");
 });
 $("file").onchange = edit(async () => {
     const file = $("file").files[0];
     if (!file) return;
-    await saveCurrent(); status("正在匯入影像…");
+    await saveCurrent(); statusKey("importingImage");
     if (embedded) {
         const base64 = await new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -792,7 +1213,7 @@ $("file").onchange = edit(async () => {
     } else {
         const response = await fetch("/api/upload?name=" + encodeURIComponent(file.name),
             { method: "POST", headers: { "X-Halcon-View": state.token }, body: file });
-        if (!response.ok) throw new Error((await response.json()).message);
+        if (!response.ok) { const err = await response.json(); throw new Error(formatServerError(err.error, err.message)); }
     }
     reset(); state.imageId = ""; $("file").value = ""; await load();
     state.imageId = state.task.images.at(-1).id; $("imageList").value = state.imageId; await showImage(); render();
@@ -808,5 +1229,5 @@ for (const button of document.querySelectorAll("button[data-mode]")) {
     const svg = create("svg", {viewBox:"0 0 24 24", "aria-hidden":"true"});
     svg.append(create("path", {d:toolPaths[button.dataset.mode]})); button.prepend(svg);
 }
-setMode("pan");
+applyLanguage("en");
 if (!embedded) load().catch(report);

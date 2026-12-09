@@ -47,7 +47,7 @@ public sealed partial class AcceptanceTests
         foreach (var tool in tools.EnumerateArray())
         {
             var properties = tool.GetProperty("inputSchema").GetProperty("properties");
-            foreach (string name in new[] { "payload", "parameters" })
+            foreach (string name in new[] { "payload", "parameters", "defaultParameters" })
                 if (properties.TryGetProperty(name, out var property)) Assert.True(property.TryGetProperty("type", out _), tool.ToString());
         }
         Contract.Write(Path.Combine(Evidence, "v3-tool-schemas.json"), tools);

@@ -6,10 +6,11 @@ $market = Join-Path $output 'marketplace'
 $stage = Join-Path $market 'halcon-plugin'
 $server = Join-Path $stage 'server/win-x64'
 $worker = Join-Path $server 'worker'
+$workerXl = Join-Path $server 'worker-xl'
 $marketConfig = Join-Path $market '.agents/plugins'
 $packageVersion = (Get-Content -LiteralPath (Join-Path $root 'plugin/plugin.json') -Raw | ConvertFrom-Json).version
 $archive = Join-Path $output "halcon-plugin-$packageVersion-win-x64.zip"
-New-Item -ItemType Directory -Force -Path $stage,$server,$worker,$marketConfig | Out-Null
+New-Item -ItemType Directory -Force -Path $stage,$server,$worker,$workerXl,$marketConfig | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $root 'plugin') -Force |
     Copy-Item -Destination $stage -Recurse -Force
 
@@ -19,6 +20,7 @@ function Publish([string]$project, [string]$destination) {
 }
 Publish 'HalconPlugin.Server' $server
 Publish 'HalconPlugin.Worker' $worker
+Publish 'HalconPlugin.WorkerXL' $workerXl
 Copy-Item (Join-Path $server 'app') $stage -Recurse -Force
 $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else {
     Join-Path ([Environment]::GetFolderPath('UserProfile')) '.nuget/packages'

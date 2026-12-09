@@ -4,94 +4,149 @@
     string assets = System.IO.Path.Combine(Host.ContentRootPath, "app");
 }
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>提供影像資訊 · HALCON</title>
+<title>Visual Input · HALCON</title>
 <style>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "workbench.css")))</style>
 </head>
 <body>
 <header class="question-header">
-  <div><p class="eyebrow">HALCON / 提供視覺資訊</p><h1 id="question">正在讀取問題…</h1><p id="sessionName" class="muted"></p></div>
-  <button id="cancel" type="button">取消</button>
+  <div><p class="eyebrow"><span data-i18n="eyebrow">HALCON / Visual Input</span><span id="modeBadge" class="mode-badge" hidden></span></p><h1 id="question" data-i18n="loadingQuestion">Loading question…</h1><p id="sessionName" class="muted"></p></div>
+  <div class="header-actions">
+    <div class="lang-switch" role="group" data-i18n-aria="langGroup" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="zh-Hant" aria-pressed="false">繁中</button>
+    </div>
+    <button id="cancel" type="button" data-i18n="cancel">Cancel</button>
+  </div>
 </header>
 <main id="inputView">
-  <section class="editor" aria-label="影像選取">
+  <section class="editor" data-i18n-aria="editorSection" aria-label="Image selection">
     <div class="editor-toolbar">
     <div class="toolbar">
-      <select id="imageList" aria-label="選擇影像"></select>
-      <label id="uploadLabel" class="button" for="file">載入影像</label><input type="file" id="file" class="sr-only">
-      <button id="attachment" type="button" hidden>使用聊天附件</button>
+      <select id="imageList" data-i18n-aria="imageList" aria-label="Select image"></select>
+      <label id="uploadLabel" class="button" for="file" data-i18n="loadImage">Load image</label><input type="file" id="file" class="sr-only">
+      <button id="attachment" type="button" data-i18n="useAttachment" hidden>Use attachment</button>
       <div class="zoom">
-        <button id="fit" type="button">適應</button>
-        <button id="zoomOut" type="button" aria-label="縮小">−</button>
-        <select id="zoom" aria-label="縮放比例"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select>
-        <button id="zoomIn" type="button" aria-label="放大">＋</button>
+        <button id="fit" type="button" data-i18n="fit">Fit</button>
+        <button id="zoomOut" type="button" data-i18n-aria="zoomOut" aria-label="Zoom out">−</button>
+        <select id="zoom" data-i18n-aria="zoomSelect" aria-label="Zoom level"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select>
+        <button id="zoomIn" type="button" data-i18n-aria="zoomIn" aria-label="Zoom in">＋</button>
       </div>
     </div>
-    <div class="drawing-tools" role="group" aria-label="選取工具">
-      <button type="button" data-mode="pan" aria-pressed="true">選取／平移</button>
-      <button type="button" data-mode="rectangle" aria-pressed="false">矩形</button>
-      <button type="button" data-mode="rotated_rectangle" aria-pressed="false">旋轉矩形</button>
-      <button type="button" data-mode="point" aria-pressed="false">點</button>
-      <button type="button" data-mode="line" aria-pressed="false">線</button>
-      <button type="button" data-mode="polygon" aria-pressed="false">多邊形</button>
-      <button id="finishPolygon" type="button" hidden>完成多邊形</button>
+    <div class="drawing-tools" role="group" data-i18n-aria="drawingTools" aria-label="Selection tools">
+      <button type="button" data-mode="pan" aria-pressed="true"><span data-i18n="toolPan">Select / Pan</span></button>
+      <button type="button" data-mode="rectangle" aria-pressed="false"><span data-i18n="toolRectangle">Rectangle</span></button>
+      <button type="button" data-mode="rotated_rectangle" aria-pressed="false"><span data-i18n="toolRotatedRectangle">Rotated rect</span></button>
+      <button type="button" data-mode="point" aria-pressed="false"><span data-i18n="toolPoint">Point</span></button>
+      <button type="button" data-mode="line" aria-pressed="false"><span data-i18n="toolLine">Line</span></button>
+      <button type="button" data-mode="polygon" aria-pressed="false"><span data-i18n="toolPolygon">Polygon</span></button>
+      <button id="finishPolygon" type="button" data-i18n="finishPolygon" hidden>Finish polygon</button>
     </div>
     </div>
-    <div id="viewport">
-      <svg id="scene" tabindex="0" role="img" aria-label="影像與可編輯選取，方向鍵平移，加減鍵縮放"><g id="world"><image id="pixels"></image><g id="rois"></g><g id="draft"></g><g id="handles"></g></g></svg>
-      <div id="empty"><p id="emptyText">正在準備影像…</p><button id="retryImage" type="button" hidden>重新載入影像</button></div>
+    <!-- Mode-specific bars (hidden in single mode) -->
+    <div id="stackBar" class="mode-bar" hidden>
+      <span class="mode-bar-label" data-i18n="stackLightLabel">Layer:</span>
+      <div id="stackLayers" class="stack-layers" role="group"></div>
+      <label class="blend-control"><span data-i18n="stackBlend">Blend</span><input id="stackBlend" type="range" min="0" max="100" value="0"></label>
+      <span id="stackSharedBadge" class="shared-badge"></span>
+    </div>
+    <div id="splitBar" class="mode-bar" hidden>
+      <span id="splitSummary" class="mode-bar-label"></span>
+      <div class="split-controls">
+        <button id="splitSwap" type="button" data-i18n="splitSwap">Edit Reference</button>
+        <label class="sync-toggle"><input id="syncView" type="checkbox" checked><span data-i18n="syncView">Sync zoom/pan</span></label>
+      </div>
+    </div>
+    <div id="stageWrap" class="stage-wrap">
+      <!-- Companion left pane for split / pairs modes -->
+      <div id="refPane" class="ref-pane" hidden>
+        <div class="pane-head"><span id="refPaneTitle"></span><span id="refPaneMeta" class="muted"></span></div>
+        <div id="refViewport" class="ref-viewport">
+          <svg id="refScene" tabindex="0" role="img" aria-label="Reference or left view"><g id="refWorld"><image id="refPixels"></image><g id="refRois"></g></g></svg>
+        </div>
+      </div>
+      <!-- Primary interactive viewport -->
+      <div id="primaryPane" class="primary-pane">
+        <div id="primaryPaneHead" class="pane-head" hidden><span id="primaryPaneTitle"></span><span id="primaryPaneMeta" class="muted"></span></div>
+        <div id="viewport">
+          <svg id="scene" tabindex="0" role="img" data-i18n-aria="sceneAria" aria-label="Image and editable selections, arrow keys to pan, +/- to zoom"><g id="world"><image id="pixels"></image><image id="blendPixels" opacity="0"></image><g id="rois"></g><g id="draft"></g><g id="handles"></g></g></svg>
+          <div id="empty"><p id="emptyText" data-i18n="preparingImage">Preparing image…</p><button id="retryImage" type="button" data-i18n="retryImage" hidden>Reload image</button></div>
+        </div>
+      </div>
+    </div>
+    <!-- Bottom filmstrip bar for filmstrip mode -->
+    <div id="filmstripBar" class="filmstrip-bar" hidden>
+      <div class="filmstrip-head">
+        <span id="filmstripProgress"></span>
+        <div class="filmstrip-nav">
+          <button id="filmPrev" type="button" data-i18n="filmPrev">← Prev</button>
+          <button id="filmNext" type="button" data-i18n="filmNext">Next →</button>
+        </div>
+      </div>
+      <div id="filmstripList" class="filmstrip-list" role="listbox"></div>
     </div>
     <div class="image-status"><span id="imageMeta"></span><span id="pointer"></span></div>
-    <p id="gestureHint" class="hint">拖曳框線移動選取。使用控制點縮放或旋轉。按住空白鍵可平移影像。</p>
+    <p id="gestureHint" class="hint" data-i18n="defaultHint">Drag the box to move. Use handles to resize or rotate. Hold Space to pan.</p>
   </section>
   <aside>
-    <section id="guidedRois" hidden aria-label="這次需要的 ROI">
+    <!-- Corresponding point pairs sidebar for pairs mode -->
+    <section id="pairsPanel" class="pairs-panel" hidden>
+      <div class="roi-step">
+        <p id="pairsProgress" aria-live="polite"></p>
+        <h2 id="pairsStepTitle"></h2>
+        <p id="pairsStepHint"></p>
+        <button id="cancelPendingPair" type="button" data-i18n="cancelPendingPair" hidden>Cancel current point</button>
+      </div>
+      <ol id="pairsList" class="pairs-list"></ol>
+    </section>
+    <section id="guidedRois" hidden data-i18n-aria="guidedSection" aria-label="Required ROIs">
       <div class="roi-step">
         <p id="guidedProgress" aria-live="polite"></p>
-        <h2 id="activeRoi">設定 ROI</h2>
+        <h2 id="activeRoi" data-i18n="setRois">Set ROIs</h2>
         <p id="activeRoiHint"></p>
-        <button id="finishRoi" class="primary" type="button" hidden>完成 ROI</button>
-        <button id="cancelRoi" type="button" hidden>取消本次編輯</button>
+        <button id="finishRoi" class="primary" type="button" data-i18n="finishRoi" hidden>Finish ROI</button>
+        <button id="cancelRoi" type="button" data-i18n="cancelRoi" hidden>Cancel edit</button>
       </div>
-      <ol id="guidedList" aria-label="指定 ROI"></ol>
-      <ul id="extraRois" aria-label="補充 ROI"></ul>
-      <button id="addExtraRoi" type="button">＋ 補充 ROI</button>
+      <ol id="guidedList" data-i18n-aria="guidedList" aria-label="Assigned ROIs"></ol>
+      <ul id="extraRois" data-i18n-aria="extraRois" aria-label="Additional ROIs"></ul>
+      <button id="addExtraRoi" type="button" data-i18n="addExtraRoi">＋ Add extra ROI</button>
     </section>
-    <div id="freeHeading" class="side-heading"><h2>你的選取</h2><button id="clear" type="button">新增</button></div>
-    <label id="imageChoice" class="check"><input id="useImage" type="checkbox">選用目前這張影像</label>
-    <ul id="roiList" aria-label="選取區域"></ul>
+    <div id="freeHeading" class="side-heading"><h2 data-i18n="yourSelections">Your selections</h2><button id="clear" type="button" data-i18n="addNew">Add</button></div>
+    <label id="imageChoice" class="check"><input id="useImage" type="checkbox"><span data-i18n="useCurrentImage">Use current image</span></label>
+    <ul id="roiList" data-i18n-aria="roiList" aria-label="Selected regions"></ul>
     <div id="roiForm">
-      <label id="roiNameLabel"><span id="roiNameCaption">名稱（可不填）</span><input id="roiName" maxlength="80" placeholder="區域 A、區域 B…"></label>
+      <label id="roiNameLabel"><span id="roiNameCaption" data-i18n="nameOptional">Name (optional)</span><input id="roiName" maxlength="80" data-i18n-placeholder="namePlaceholder" placeholder="Region A, Region B…"></label>
       <details id="coordinates">
-        <summary>精確座標</summary>
+        <summary data-i18n="exactCoords">Exact coordinates</summary>
         <div class="pair">
-          <label>列 row<input id="row" type="number" step="any"></label>
-          <label>欄 column<input id="column" type="number" step="any"></label>
-          <label>半寬<input id="halfWidth" type="number" step="any" min="0.5"></label>
-          <label>半高<input id="halfHeight" type="number" step="any" min="0.5"></label>
-          <label>逆時針角度 °<input id="angle" type="number" step="any" min="-180" max="180" value="0"></label>
+          <label><span data-i18n="coordRow">Row</span><input id="row" type="number" step="any"></label>
+          <label><span data-i18n="coordColumn">Column</span><input id="column" type="number" step="any"></label>
+          <label><span data-i18n="coordHalfWidth">Half width</span><input id="halfWidth" type="number" step="any" min="0.5"></label>
+          <label><span data-i18n="coordHalfHeight">Half height</span><input id="halfHeight" type="number" step="any" min="0.5"></label>
+          <label><span data-i18n="coordAngle">CCW angle °</span><input id="angle" type="number" step="any" min="-180" max="180" value="0"></label>
         </div>
       </details>
-      <div class="actions" id="roiActions"><button id="saveRoi" type="button">儲存選取</button></div>
+      <div class="actions" id="roiActions"><button id="saveRoi" type="button" data-i18n="saveSelection">Save selection</button></div>
     </div>
-    <label id="answerLabel">補充說明<textarea id="answer" rows="3" placeholder="需要補充時再填寫"></textarea></label>
-    <p id="roiHelp" class="hint">勾選這次要提供的區域。送出時會自動儲存目前的編輯。</p>
+    <label id="answerLabel"><span data-i18n="notesLabel">Notes</span><textarea id="answer" rows="3" data-i18n-placeholder="notesPlaceholder" placeholder="Add notes if needed"></textarea></label>
+    <p id="roiHelp" class="hint" data-i18n="roiHelp">Check the regions to include. Any current edit is saved automatically on submit.</p>
   </aside>
 </main>
 <section id="completed" class="completed" hidden>
   <span id="completedIcon" aria-hidden="true">✓</span>
-  <h2 id="completedTitle">選取已保存</h2><p id="completedSummary"></p>
-  <div class="actions"><button id="resume" type="button">重試送回對話</button><button id="reopen" type="button">修改選取</button></div>
-  <textarea id="returnText" aria-label="返回對話的內容" readonly hidden></textarea>
+  <h2 id="completedTitle" data-i18n="completedSaved">Selection saved</h2><p id="completedSummary"></p>
+  <div class="actions"><button id="resume" type="button" data-i18n="retryResume">Retry send to chat</button><button id="reopen" type="button" data-i18n="reopenEdit">Edit selection</button></div>
+  <textarea id="returnText" data-i18n-aria="returnTextAria" aria-label="Text returned to chat" readonly hidden></textarea>
 </section>
 <footer>
-  <span id="status" role="status" aria-live="polite">正在連線…</span>
-  <button id="complete" class="primary" type="button">送出並繼續</button>
+  <span id="status" role="status" aria-live="polite" data-i18n="connecting">Connecting…</span>
+  <button id="complete" class="primary" type="button" data-i18n="submitContinue">Submit &amp; continue</button>
 </footer>
 <script>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "selection-geometry.js")))</script>
+<script>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "ui-modes.js")))</script>
 <script>@Html.Raw(System.IO.File.ReadAllText(System.IO.Path.Combine(assets, "workbench.js")))</script>
 </body>
 </html>

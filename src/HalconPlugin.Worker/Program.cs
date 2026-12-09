@@ -2,7 +2,9 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using HalconDotNet;
+#if !HALCON_XL
 using HScriptEngineDotNet;
+#endif
 
 namespace HalconPlugin;
 
@@ -65,7 +67,11 @@ internal static class Program
         }
         catch (Exception error)
         {
+#if !HALCON_XL
             string message = error is HScriptEngineException scriptError ? scriptError.Message + " " + scriptError.GetErrorMessage() : error.Message;
+#else
+            string message = error.Message;
+#endif
             var root = error.GetBaseException();
             if (message != root.Message)
                 message += " " + root.Message;
@@ -95,7 +101,14 @@ internal static class Program
 
         if (!SetDllDirectory(install.NativeDirectory))
             throw new PluginException("runtime_missing", "Could not configure the HALCON native DLL directory.");
-        string? native = System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(install.NativeDirectory, "halcon.dll")).ProductVersion;
+#if HALCON_XL
+        string nativeDll = Path.Combine(install.NativeDirectory, "halconxl.dll");
+        if (!File.Exists(nativeDll))
+            throw new PluginException("xl_runtime_missing", "HALCON XL native library (halconxl.dll) was not found in the installed HALCON directory.");
+#else
+        string nativeDll = Path.Combine(install.NativeDirectory, "halcon.dll");
+#endif
+        string? native = System.Diagnostics.FileVersionInfo.GetVersionInfo(nativeDll).ProductVersion;
         if (native?.StartsWith("26.11.1", StringComparison.Ordinal) != true)
             throw new PluginException("runtime_version_mismatch", $"Expected HALCON native 26.11.1. Found {native ?? "unknown"}.");
     }
@@ -199,11 +212,18 @@ internal static class Program
     {
         Script(job);
         using var tuple = ReadTuple("version.tup");
+#if HALCON_XL
+        string variant = "xl";
+        string engineVersion = typeof(HDevEngine).Assembly.GetName().Version!.ToString();
+        string binary = Path.Combine(new HalconInstallation().NativeDirectory, "halconxl.dll");
+#else
+        string variant = "standard";
         string engineVersion = (job.Engine == "hscript" ? typeof(HScriptEngine) : typeof(HDevEngine)).Assembly
             .GetName().Version!.ToString();
         string binary = Path.Combine(new HalconInstallation().NativeDirectory, "halcon.dll");
+#endif
         string? nativeVersion = System.Diagnostics.FileVersionInfo.GetVersionInfo(binary).ProductVersion;
-        return new("completed", Data: new EngineProbe(job.Engine, "standard", nativeVersion ?? tuple.S, engineVersion, "x64-win64"));
+        return new("completed", Data: new EngineProbe(job.Engine, variant, nativeVersion ?? tuple.S, engineVersion, "x64-win64"));
     }
 
     static Dictionary<string, object?> Script(Job job)
@@ -234,7 +254,7 @@ internal static class Program
             HOperatorSet.SetSystem("clip_region", "false");
         foreach (var binding in job.Bindings ?? [])
             WriteSelection(binding);
-        Contract.Write("parameters.json", job.Parameters ?? JsonSerializer.SerializeToElement(new { }));
+        Contract.WritePretty("parameters.json", job.Parameters ?? JsonSerializer.SerializeToElement(new { }));
         Contract.Write("references.json", new { job.Bindings, job.Templates, job.Search, job.Exclude });
     }
 
@@ -506,6 +526,10 @@ internal static class Program
         switch (engine)
         {
             case "hscript":
+#if HALCON_XL
+                throw new PluginException("xl_hscript_unsupported",
+                    "HALCON 26.11 XL supports HDevelop (.hdev) only; MVTec does not provide an XL build of HScriptEngine. Switch this task to HDevelop (.hdev) for XL execution.");
+#else
                 using (var runtime = new HScriptEngine())
                 {
                     var dependencies = new List<HScriptDocument>();
@@ -526,6 +550,7 @@ internal static class Program
                     }
                 }
                 break;
+#endif
             case "hdev":
                 using (var runtime = new HDevEngine())
                 {

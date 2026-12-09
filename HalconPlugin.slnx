@@ -3,6 +3,7 @@
     <Project Path="src/HalconPlugin.Contracts/HalconPlugin.Contracts.csproj" />
     <Project Path="src/HalconPlugin.Server/HalconPlugin.Server.csproj" />
     <Project Path="src/HalconPlugin.Worker/HalconPlugin.Worker.csproj" />
+    <Project Path="src/HalconPlugin.WorkerXL/HalconPlugin.WorkerXL.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/HalconPlugin.Tests/HalconPlugin.Tests.csproj" />

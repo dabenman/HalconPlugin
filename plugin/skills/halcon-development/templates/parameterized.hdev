@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hdevelop file_version="1.2" halcon_version="26.11.1.0">
+  <procedure name="main">
+    <interface />
+    <body>
+      <c>* ============================================================================</c>
+      <c>* 1. Tunable Parameters (Default Values)</c>
+      <c>*    Edit parameters.json to fine-tune results without modifying this script.</c>
+      <c>*    If parameters.json is missing, corrupted, or missing a key, these defaults</c>
+      <c>*    are used automatically so the script still runs safely.</c>
+      <c>* ============================================================================</c>
+      <l>ThresholdMin := 0</l>
+      <l>ThresholdMax := 128</l>
+      <l>MinArea := 100.0</l>
+      <l>Polarity := 'dark'</l>
+      <c>*</c>
+      <c>* ============================================================================</c>
+      <c>* 2. External Parameter Override (Fault-Tolerant Loader)</c>
+      <c>* ============================================================================</c>
+      <l>ParamFile := 'parameters.json'</l>
+      <l>ParamSource := 'default'</l>
+      <l>AppliedCount := 0</l>
+      <l>file_exists (ParamFile, HasParamFile)</l>
+      <l>if (HasParamFile)</l>
+      <l>    try</l>
+      <l>        read_dict (ParamFile, 'convert_json_arrays_to', 'tuple_if_possible', ParamDict)</l>
+      <l>        get_dict_param (ParamDict, 'key_exists', 'threshold_min', HasKey)</l>
+      <l>        if (HasKey)</l>
+      <l>            try</l>
+      <l>                get_dict_tuple (ParamDict, 'threshold_min', RawVal)</l>
+      <l>                tuple_is_int (RawVal, IsInt)</l>
+      <l>                tuple_is_real (RawVal, IsReal)</l>
+      <l>                if (|RawVal| == 1 and (IsInt or IsReal))</l>
+      <l>                    ThresholdMin := RawVal</l>
+      <l>                    AppliedCount := AppliedCount + 1</l>
+      <l>                endif</l>
+      <l>            catch (ParamKeyErr)</l>
+      <l>            endtry</l>
+      <l>        endif</l>
+      <l>        get_dict_param (ParamDict, 'key_exists', 'threshold_max', HasKey)</l>
+      <l>        if (HasKey)</l>
+      <l>            try</l>
+      <l>                get_dict_tuple (ParamDict, 'threshold_max', RawVal)</l>
+      <l>                tuple_is_int (RawVal, IsInt)</l>
+      <l>                tuple_is_real (RawVal, IsReal)</l>
+      <l>                if (|RawVal| == 1 and (IsInt or IsReal))</l>
+      <l>                    ThresholdMax := RawVal</l>
+      <l>                    AppliedCount := AppliedCount + 1</l>
+      <l>                endif</l>
+      <l>            catch (ParamKeyErr)</l>
+      <l>            endtry</l>
+      <l>        endif</l>
+      <l>        get_dict_param (ParamDict, 'key_exists', 'min_area', HasKey)</l>
+      <l>        if (HasKey)</l>
+      <l>            try</l>
+      <l>                get_dict_tuple (ParamDict, 'min_area', RawVal)</l>
+      <l>                tuple_is_int (RawVal, IsInt)</l>
+      <l>                tuple_is_real (RawVal, IsReal)</l>
+      <l>                if (|RawVal| == 1 and (IsInt or IsReal))</l>
+      <l>                    MinArea := RawVal</l>
+      <l>                    AppliedCount := AppliedCount + 1</l>
+      <l>                endif</l>
+      <l>            catch (ParamKeyErr)</l>
+      <l>            endtry</l>
+      <l>        endif</l>
+      <l>        get_dict_param (ParamDict, 'key_exists', 'polarity', HasKey)</l>
+      <l>        if (HasKey)</l>
+      <l>            try</l>
+      <l>                get_dict_tuple (ParamDict, 'polarity', RawVal)</l>
+      <l>                tuple_is_string (RawVal, IsStr)</l>
+      <l>                if (|RawVal| == 1 and IsStr and RawVal != 'HNULL')</l>
+      <l>                    Polarity := RawVal</l>
+      <l>                    AppliedCount := AppliedCount + 1</l>
+      <l>                endif</l>
+      <l>            catch (ParamKeyErr)</l>
+      <l>            endtry</l>
+      <l>        endif</l>
+      <l>        if (AppliedCount &gt; 0)</l>
+      <l>            ParamSource := 'external_file'</l>
+      <l>        endif</l>
+      <l>    catch (ParamFileErr)</l>
+      <l>        ParamSource := 'fallback_on_error'</l>
+      <l>    endtry</l>
+      <l>endif</l>
+      <c>*</c>
+      <c>* ============================================================================</c>
+      <c>* 3. Core Algorithm (Uses Only Parameter Variables Above)</c>
+      <c>* ============================================================================</c>
+      <l>read_tuple ('image.tup', ImageFile)</l>
+      <l>read_image (Original, ImageFile)</l>
+      <l>select_obj (Original, Image, 1)</l>
+      <l>count_channels (Image, Channels)</l>
+      <l>if (Channels == 3)</l>
+      <l>    rgb1_to_gray (Image, Gray)</l>
+      <l>elseif (Channels == 1)</l>
+      <l>    copy_obj (Image, Gray, 1, 1)</l>
+      <l>else</l>
+      <l>    access_channel (Image, Gray, 1)</l>
+      <l>endif</l>
+      <l>if (Polarity == 'light')</l>
+      <l>    threshold (Gray, RawRegion, ThresholdMax, 255)</l>
+      <l>else</l>
+      <l>    threshold (Gray, RawRegion, ThresholdMin, ThresholdMax)</l>
+      <l>endif</l>
+      <l>connection (RawRegion, Connected)</l>
+      <l>select_shape (Connected, Selected, 'area', 'and', MinArea, 999999999)</l>
+      <l>area_center (Selected, Areas, Rows, Columns)</l>
+      <l>count_obj (Selected, Count)</l>
+      <l>write_object (Selected, 'detected-regions.hobj')</l>
+      <l>write_tuple (Count, 'count.tup')</l>
+      <l>write_tuple (Areas, 'areas.tup')</l>
+      <l>write_tuple (Rows, 'rows.tup')</l>
+      <l>write_tuple (Columns, 'columns.tup')</l>
+      <l>write_tuple ([ParamSource, ThresholdMin, ThresholdMax, MinArea, Polarity], 'param-status.tup')</l>
+    </body>
+    <docu id="main">
+      <parameters />
+    </docu>
+  </procedure>
+</hdevelop>

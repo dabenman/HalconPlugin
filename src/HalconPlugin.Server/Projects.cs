@@ -45,7 +45,7 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
                 Stale = model.Stale || !rois.Any(r => r.Id == model.RoiId && r.Confirmed && r.Revision == model.Revision)
             }).ToArray();
             var runs = store.List<Run>(id, "run").Reverse().Select(run =>
-                new RunSummary(run.Id, run.Result.State, run.Result.Algorithm, run.Created, run.Input.ImageInfo?.Id)).ToArray();
+                new RunSummary(run.Id, run.Result.State, run.Result.Algorithm, run.Created, run.Input.ImageInfo?.Id, run.Input.Variant)).ToArray();
             return new(session, store.List<ImageInfo>(id, "image"), rois.Where(r => !r.Deleted).ToArray(),
                 runs, models, store.List<Feedback>(id, "feedback"));
         }
@@ -81,8 +81,20 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             await using (var destination = File.Create(path))
                 await stream.CopyToAsync(destination, token);
             string hash = Contract.Hash(path);
-            var job = new Job(Contract.Version, id, "inspect", Image: file, Preview: preview);
+            string inspectVariant = TryPeekImageDimensions(path, out int peekW, out int peekH) &&
+                (peekW > WorkerClient.AutoXlThreshold || peekH > WorkerClient.AutoXlThreshold) &&
+                WorkerClient.HasXlWorker ? "xl" : "standard";
+            var job = new Job(Contract.Version, id, "inspect", Image: file, Preview: preview, Variant: inspectVariant);
             var result = await workers.Execute(job, folder, token);
+            if (result.State != "completed" && inspectVariant == "standard" && WorkerClient.HasXlWorker)
+            {
+                var xlResult = await workers.Execute(job with { Variant = "xl" }, folder, token);
+                if (xlResult.State == "completed")
+                {
+                    result = xlResult;
+                    inspectVariant = "xl";
+                }
+            }
             if (result.State != "completed")
                 throw new PluginException(result.Code ?? "import_failed", result.Message ?? "Could not decode this image.");
             var data = (JsonElement)result.Data!;
@@ -90,11 +102,14 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             {
                 Require(session);
                 int index = store.List<ImageInfo>(session, "image").Length + 1;
+                int width = data.GetProperty("width").GetInt32();
+                int height = data.GetProperty("height").GetInt32();
+                bool requiresXl = inspectVariant == "xl" || width > WorkerClient.AutoXlThreshold || height > WorkerClient.AutoXlThreshold;
                 var image = new ImageInfo(id, $"I{index}", name, source, hash,
-                    data.GetProperty("width").GetInt32(), data.GetProperty("height").GetInt32(),
+                    width, height,
                     data.GetProperty("pixel_type").GetString()!, data.GetProperty("channels").GetInt32(),
                     data.GetProperty("image_count").GetInt32(), data.GetProperty("preview_width").GetInt32(),
-                    data.GetProperty("preview_height").GetInt32());
+                    data.GetProperty("preview_height").GetInt32(), requiresXl);
                 store.Put(session, "image", id, image);
                 return image;
             }
@@ -107,6 +122,35 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
     }
 
     static string OriginalName(string original) => "input" + Contract.Leaf(original).SelectExtension();
+
+    static bool TryPeekImageDimensions(string path, out int width, out int height)
+    {
+        width = 0; height = 0;
+        try
+        {
+            Span<byte> header = stackalloc byte[32];
+            using var stream = File.OpenRead(path);
+            int read = stream.Read(header);
+            // PNG: 8-byte signature + IHDR chunk (length 4 + 'IHDR' 4 + width BE 4 + height BE 4)
+            if (read >= 24 && header[0] == 0x89 && header[1] == (byte)'P' && header[2] == (byte)'N' && header[3] == (byte)'G' &&
+                header[12] == (byte)'I' && header[13] == (byte)'H' && header[14] == (byte)'D' && header[15] == (byte)'R')
+            {
+                width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header[16..20]);
+                height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header[20..24]);
+                return width > 0 && height > 0;
+            }
+            // BMP: 'BM' + BITMAPINFOHEADER (size >= 40) at offset 14 -> width LE at 18, height LE at 22
+            if (read >= 26 && header[0] == (byte)'B' && header[1] == (byte)'M' &&
+                System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(header[14..18]) >= 40)
+            {
+                width = Math.Abs(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(header[18..22]));
+                height = Math.Abs(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(header[22..26]));
+                return width > 0 && height > 0;
+            }
+        }
+        catch { }
+        return false;
+    }
 
     public ImageInfo Image(string session, string id)
     {
@@ -122,7 +166,8 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         var image = Image(session, imageId);
         if (File.Exists(Preview(session, imageId))) return;
         string folder = store.ImageDirectory(session, imageId);
-        var result = await workers.Execute(new(Contract.Version, Contract.Id(), "inspect", Image: OriginalName(image.Name)), folder);
+        var result = await workers.Execute(new(Contract.Version, Contract.Id(), "inspect", Image: OriginalName(image.Name),
+            Variant: image.RequiresXl ? "xl" : "standard"), folder);
         if (result.State != "completed") throw new PluginException(result.Code ?? "preview_failed", result.Message ?? "Could not create a display preview.");
         var data = (JsonElement)result.Data!;
         store.Put(session, "image", imageId, image with { PreviewWidth = data.GetProperty("preview_width").GetInt32(), PreviewHeight = data.GetProperty("preview_height").GetInt32() });
@@ -137,7 +182,9 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             if (edit.Role is not (null or "selection" or "template" or "search" or "exclude"))
                 throw new PluginException("invalid_role", "Use a generic selection or a legacy ROI role.");
             var all = store.List<Roi>(session, "roi").Where(r => r.ImageId == image.Id).ToArray();
-            string name = string.IsNullOrWhiteSpace(edit.Name) ? SelectionName(store.List<Roi>(session, "roi").Length) : Text(edit.Name, 80);
+            string name = string.IsNullOrWhiteSpace(edit.Name)
+                ? SelectionName(store.List<Roi>(session, "roi").Length, PreferChinese(session))
+                : Text(edit.Name, 80);
             string role = edit.Role ?? "selection";
             if (all.Any(r => r.Id != edit.Id && !r.Deleted && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)))
                 throw new PluginException("duplicate_name", "This image already has an ROI with that name.");
@@ -165,7 +212,31 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         a with { Points = null } == b with { Points = null } &&
         (a.Points ?? []).SequenceEqual(b.Points ?? []);
 
-    static string SelectionName(int index)
+    bool PreferChinese(string session)
+    {
+        var interactions = store.List<Interaction>(session, "interaction");
+        var latest = interactions.LastOrDefault();
+        if (latest is not null)
+        {
+            string combined = latest.Question + " " + string.Join(' ', latest.RoiPurposes ?? []);
+            return IsChinese(combined);
+        }
+        return IsChinese(Require(session).Name);
+    }
+
+    static bool IsChinese(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        bool hasHan = false;
+        foreach (char ch in text)
+        {
+            if (ch is >= '\u3040' and <= '\u30FF') return false;
+            if (ch is (>= '\u3400' and <= '\u9FFF') or (>= '\uF900' and <= '\uFAFF')) hasHan = true;
+        }
+        return hasHan;
+    }
+
+    static string SelectionName(int index, bool chinese)
     {
         string suffix = "";
         do
@@ -173,7 +244,7 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             suffix = (char)('A' + index % 26) + suffix;
             index = index / 26 - 1;
         } while (index >= 0);
-        return "區域 " + suffix;
+        return (chinese ? "區域 " : "Region ") + suffix;
     }
 
     public Roi Selection(string session, string reference, int? revision = null, bool confirmed = true)
@@ -240,13 +311,15 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         string[]? templates, string[]? search, string[]? exclude, ShapeOptions? shape,
         Output[]? outputs, JsonElement? parameters, ScriptDependency[]? dependencies, int timeout,
         JobInput[]? inputs = null, SelectionBinding[]? bindings = null, string? scriptVersionId = null, bool prepareOnly = false,
-        RunSubmission? submission = null)
+        RunSubmission? submission = null, string variant = "auto")
     {
         lock (gate)
         {
             Require(session);
             if (engine is not ("hscript" or "hdev"))
-                throw new PluginException("engine_unsupported", "Choose hscript or hdev (Standard).");
+                throw new PluginException("engine_unsupported", "Choose hscript or hdev.");
+            if (variant is not ("auto" or "standard" or "xl"))
+                throw new PluginException("invalid_variant", "Choose auto, standard, or xl.");
             if (kind is not ("matching" or "script") || timeout is < 1 or > 3600)
                 throw new PluginException("invalid_run", "Choose matching or script, and a timeout between 1 and 3600 seconds.");
 
@@ -279,6 +352,20 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             if (kind == "matching" && (!InUnit(shape.MinScore) || !InUnit(shape.MaxOverlap) ||
                 shape.Contrast is < 1 or > 255 || shape.MinContrast < 1 || shape.MinContrast > shape.Contrast || shape.DarkThreshold is < 1 or > 255))
                 throw new PluginException("invalid_parameters", "Check score and overlap (0–1) and the contrast parameters.");
+
+            bool needsXl = (image is not null && NeedsXl(image)) ||
+                (inputs ?? []).Any(i => i.ImageInfo is not null && NeedsXl(i.ImageInfo)) ||
+                golden.Any(r => NeedsXl(Image(session, r.ImageId)));
+            string resolvedVariant = variant == "auto" ? (needsXl ? "xl" : "standard") : variant;
+            if (resolvedVariant == "xl")
+            {
+                if (engine == "hscript")
+                    throw new PluginException("xl_hscript_unsupported",
+                        "HALCON 26.11 XL supports HDevelop (.hdev) only; MVTec does not provide an XL build of HScriptEngine. Switch this task to HDevelop (.hdev) to process >32768 px images or XL runs.");
+                if (!WorkerClient.HasXlWorker)
+                    throw new PluginException("xl_worker_missing", "HALCON XL worker binary (HalconPlugin.WorkerXL.exe) was not found.");
+            }
+            bool allowAutoXlFallback = variant == "auto" && resolvedVariant == "standard" && engine == "hdev" && WorkerClient.HasXlWorker;
 
             string id = Contract.Id();
             string directory = store.RunDirectory(session, id);
@@ -324,7 +411,7 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
                 }).ToArray() : [];
                 var job = new Job(Contract.Version, id, kind, engine, program, inputName, image, golden, include, omit,
                     shape, models, outputs, parameters, dependencies.Select(d => d.Name).ToArray(), scriptHash, timeout,
-                    inputs, bindings, scriptVersionId);
+                    inputs, bindings, scriptVersionId, Variant: resolvedVariant);
                 Contract.Write(Path.Combine(directory, "project.json"), job);
                 var run = new Run(id, session, DateTimeOffset.UtcNow, job, new("running"));
                 if (submission is null) store.Put(session, "run", id, run);
@@ -332,7 +419,7 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
                     ("run_submission", submission.Id, submission with { RunId = id })]);
                 var cancel = CancellationTokenSource.CreateLinkedTokenSource(lifetime.ApplicationStopping);
                 active.TryAdd(id, cancel);
-                _ = Finish(run, directory, cancel, lease, prepareOnly);
+                _ = Finish(run, directory, cancel, lease, prepareOnly, allowAutoXlFallback);
                 return run;
             }
             catch
@@ -406,28 +493,44 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
 
     string ModelPath(string session, string id) => Path.Combine(store.Workspace(session), "models", Store.Id(id) + ".shm");
 
-    async Task Finish(Run run, string directory, CancellationTokenSource cancel, FileStream lease, bool prepareOnly)
+    static bool NeedsXl(ImageInfo image) =>
+        image.RequiresXl || image.Width > WorkerClient.AutoXlThreshold || image.Height > WorkerClient.AutoXlThreshold;
+
+    async Task Finish(Run run, string directory, CancellationTokenSource cancel, FileStream lease, bool prepareOnly, bool allowAutoXlFallback = false)
     {
         try
         {
             JobResult result;
+            var effectiveRun = run;
             try
             {
-                result = await workers.Execute(prepareOnly ? run.Input with { Kind = "prepare" } : run.Input, directory, cancel.Token);
+                var jobToRun = prepareOnly ? run.Input with { Kind = "prepare" } : run.Input;
+                result = await workers.Execute(jobToRun, directory, cancel.Token);
+                if (!prepareOnly && allowAutoXlFallback && WorkerClient.IsXlRequiredError(result))
+                {
+                    var xlJob = run.Input with { Variant = "xl" };
+                    var xlResult = await workers.Execute(xlJob, directory, cancel.Token);
+                    if (xlResult.State == "completed")
+                    {
+                        result = xlResult;
+                        effectiveRun = run with { Input = xlJob };
+                        Contract.Write(Path.Combine(directory, "project.json"), xlJob);
+                    }
+                }
                 if (result.State == "completed")
                 {
                     lock (gate)
                     {
-                        foreach (var m in run.Input.Models ?? [])
+                        foreach (var m in effectiveRun.Input.Models ?? [])
                         {
-                            string destination = ModelPath(run.SessionId, m.Id);
+                            string destination = ModelPath(effectiveRun.SessionId, m.Id);
                             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                             if (!File.Exists(destination))
                                 File.Copy(Path.Combine(directory, m.Id + ".shm"), destination);
-                            var previous = store.List<ModelSnapshot>(run.SessionId, "model")
+                            var previous = store.List<ModelSnapshot>(effectiveRun.SessionId, "model")
                                 .Where(p => p.Id != m.Id && p.Engine == m.Engine && p.RoiId == m.RoiId && !p.Stale)
                                 .Select(p => (p.Id, p with { Stale = true }));
-                            store.PutMany(run.SessionId, "model", previous.Append((m.Id, m)));
+                            store.PutMany(effectiveRun.SessionId, "model", previous.Append((m.Id, m)));
                         }
                     }
                 }
@@ -436,7 +539,7 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             {
                 result = new("failed", "worker_error", error.Message);
             }
-            store.Put(run.SessionId, "run", run.Id, run with { Result = result });
+            store.Put(effectiveRun.SessionId, "run", effectiveRun.Id, effectiveRun with { Result = result });
         }
         finally
         {
@@ -516,17 +619,19 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
                     .Concat(Directory.EnumerateFiles(source, "reference-*").Select(Path.GetFileName));
                 foreach (string file in inputs.OfType<string>().Distinct())
                     zip.CreateEntryFromFile(Path.Combine(source, Contract.Leaf(file)), file);
-                foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(WorkerClient.Runner)!))
+                string runnerPath = WorkerClient.RunnerFor(run.Input.Variant);
+                string runnerExe = Path.GetFileName(runnerPath);
+                foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(runnerPath)!))
                     if (Path.GetExtension(file) is ".dll" or ".exe" or ".json")
                         zip.CreateEntryFromFile(file, "runner/" + Path.GetFileName(file));
                 WriteEntry(zip, "result.json", JsonSerializer.Serialize(run.Result, Contract.Json));
-                WriteEntry(zip, "version-lock.json", """{"halcon_native":"26.11.1","halcon_managed":"26111.0.0","dotnet":"10","platform":"win-x64"}""");
-                WriteEntry(zip, "run.ps1", """
+                WriteEntry(zip, "version-lock.json", $$"""{"halcon_native":"26.11.1","halcon_managed":"26111.0.0","halcon_variant":"{{run.Input.Variant}}","dotnet":"10","platform":"win-x64"}""");
+                WriteEntry(zip, "run.ps1", $$"""
                     $ErrorActionPreference = 'Stop'
-                    & (Join-Path $PSScriptRoot 'runner/HalconPlugin.Worker.exe') replay (Join-Path $PSScriptRoot 'project.json')
+                    & (Join-Path $PSScriptRoot 'runner/{{runnerExe}}') replay (Join-Path $PSScriptRoot 'project.json')
                     exit $LASTEXITCODE
                     """);
-                WriteEntry(zip, "README.txt", "Run .\\run.ps1 on Windows x64 with .NET 10 and licensed HALCON 26.11.1. Original image bytes are bundled. Results are written to replay-result.json.");
+                WriteEntry(zip, "README.txt", $"Run .\\run.ps1 on Windows x64 with .NET 10 and licensed HALCON 26.11.1 ({run.Input.Variant}). Original image bytes are bundled. Results are written to replay-result.json.");
             }
             try { File.Move(temporary, archive); }
             catch (IOException) when (File.Exists(archive)) { }
@@ -554,7 +659,7 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
 
     public static string Template(string name, string engine)
     {
-        if (engine is not ("hscript" or "hdev") || name is not ("stats" or "matching" or "probe"))
+        if (engine is not ("hscript" or "hdev") || name is not ("stats" or "matching" or "probe" or "parameterized"))
             throw new PluginException("not_found", "Template not found.");
         return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "templates", $"{name}.{engine}"));
     }

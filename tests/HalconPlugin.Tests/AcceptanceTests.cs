@@ -130,7 +130,7 @@ public sealed partial class AcceptanceTests
                 Assert.Equal("roi_confirmation_required", await client.Error("halcon_start_run",
                     new { sessionId = sid, engine = "hscript", kind = "matching", imageId, templates = new[] { "I1/R1" } }));
                 await page.Locator("#complete").ClickAsync();
-                await Expect(page.Locator("#status")).ToContainTextAsync("選取已確認");
+                await Expect(page.Locator("#status")).ToContainTextAsync("Selection confirmed");
 
                 if (token is not null)
                 {

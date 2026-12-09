@@ -37,7 +37,7 @@ builder.Services.AddMcpServer(options =>
             var schema = JsonNode.Parse(tool.InputSchema.GetRawText())!.AsObject();
             if (schema["properties"] is not JsonObject properties) continue;
             bool changed = false;
-            foreach (string name in new[] { "payload", "parameters" })
+            foreach (string name in new[] { "payload", "parameters", "defaultParameters" })
                 if (properties[name] is JsonValue unconstrained && unconstrained.TryGetValue<bool>(out bool any) && any)
                 {
                     properties[name] = new JsonObject { ["type"] = "object", ["additionalProperties"] = true };
