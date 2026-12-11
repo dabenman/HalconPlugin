@@ -102,6 +102,15 @@
       </div>
       <ol id="pairsList" class="pairs-list"></ol>
     </section>
+    <!-- Detection bounding-box triage sidebar for review mode -->
+    <section id="reviewPanel" class="review-panel" hidden>
+      <div class="roi-step">
+        <div id="reviewSummary" class="review-summary" aria-live="polite"></div>
+        <p id="reviewHint"></p>
+        <button id="reviewAddMissed" class="primary" type="button"></button>
+      </div>
+      <ol id="reviewList" class="review-list"></ol>
+    </section>
     <section id="guidedRois" hidden data-i18n-aria="guidedSection" aria-label="Required ROIs">
       <div class="roi-step">
         <p id="guidedProgress" aria-live="polite"></p>

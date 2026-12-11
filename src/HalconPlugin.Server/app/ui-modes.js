@@ -3,7 +3,7 @@
     const PAIR_COLORS = ["#2563eb", "#16a34a", "#d97706", "#dc2626", "#9333ea", "#0891b2", "#db2777", "#65a30d"];
     const MODE_TEXT = {
         en: {
-            badges: { filmstrip: "Filmstrip", split: "Split View", pairs: "Point Pairs", stack: "Layer Stack" },
+            badges: { filmstrip: "Filmstrip", split: "Split View", pairs: "Point Pairs", stack: "Layer Stack", review: "Detection Review" },
             filmProgress: (done, total) => `Annotated ${done} / ${total} images`,
             filmRoiCount: n => n > 0 ? `✓ ${n} ROI${n > 1 ? "s" : ""}` : "0 ROI",
             filmPrev: "← Prev",
@@ -27,10 +27,19 @@
             pairsRightPane: name => `Right · ${name}`,
             pairsDelete: "Delete",
             cancelPendingPair: "Cancel current point",
-            pairsSummary: count => `${count} point pair${count === 1 ? "" : "s"}`
+            pairsSummary: count => `${count} point pair${count === 1 ? "" : "s"}`,
+            reviewKeep: n => `✓ Confirmed ${n}`,
+            reviewFp: n => `✕ False pos ${n}`,
+            reviewMissed: n => `＋ Missed ${n}`,
+            reviewHint: "Click any box to toggle False Positive vs Confirmed. Draw new boxes for missed defects.",
+            reviewAddMissed: "＋ Add missed box",
+            reviewToggleKeep: "✓ True",
+            reviewToggleFp: "✕ False pos",
+            reviewFocus: "Zoom",
+            reviewEmpty: "No detected boxes on this image. Draw any missed defects directly."
         },
         "zh-Hant": {
-            badges: { filmstrip: "多圖縮圖列", split: "雙圖並排", pairs: "同名點配對", stack: "多光源疊圖" },
+            badges: { filmstrip: "多圖縮圖列", split: "雙圖並排", pairs: "同名點配對", stack: "多光源疊圖", review: "偵測框審核" },
             filmProgress: (done, total) => `已標註 ${done}／${total} 張影像`,
             filmRoiCount: n => n > 0 ? `✓ ${n} 個 ROI` : "0 ROI",
             filmPrev: "← 上一張",
@@ -54,7 +63,16 @@
             pairsRightPane: name => `右圖 · ${name}`,
             pairsDelete: "刪除",
             cancelPendingPair: "取消目前單邊點",
-            pairsSummary: count => `${count} 組同名點對`
+            pairsSummary: count => `${count} 組同名點對`,
+            reviewKeep: n => `✓ 真瑕疵 ${n}`,
+            reviewFp: n => `✕ 誤判 ${n}`,
+            reviewMissed: n => `＋ 漏抓 ${n}`,
+            reviewHint: "點一下框可切換「真瑕疵／誤判」；少抓處請直接按下方按鈕或用矩形工具補框。",
+            reviewAddMissed: "＋ 補框漏抓",
+            reviewToggleKeep: "✓ 真瑕疵",
+            reviewToggleFp: "✕ 誤判",
+            reviewFocus: "放大",
+            reviewEmpty: "此圖尚無偵測框，可直接框選漏抓瑕疵。"
         }
     };
 
@@ -63,7 +81,7 @@
 
     function resetCommonChrome(ctx) {
         const $ = ctx.$;
-        document.body.classList.remove("ui-mode-single", "ui-mode-filmstrip", "ui-mode-split", "ui-mode-pairs", "ui-mode-stack");
+        document.body.classList.remove("ui-mode-single", "ui-mode-filmstrip", "ui-mode-split", "ui-mode-pairs", "ui-mode-stack", "ui-mode-review");
         document.body.classList.add("ui-mode-" + (ctx.modeId() || "single"));
         const badge = $("modeBadge");
         const label = M(ctx).badges[ctx.modeId()];
@@ -75,6 +93,7 @@
         $("primaryPaneHead").hidden = true;
         $("filmstripBar").hidden = true;
         $("pairsPanel").hidden = true;
+        $("reviewPanel").hidden = true;
         $("stageWrap").classList.remove("dual", "edit-left");
         $("refPane").classList.remove("pane-active");
         $("primaryPane").classList.remove("pane-active");
@@ -518,6 +537,186 @@
         blend.setAttribute("height", other.height);
         blend.setAttribute("preserveAspectRatio", "none");
         blend.setAttribute("opacity", String(val));
+    }
+
+    // 6. Detection Bounding-Box Review & Triage mode
+    function reviewBoxes(ctx) {
+        return ctx.state.interaction?.ui_options?.review_boxes ?? [];
+    }
+    function reviewStatus(ctx, boxId) {
+        return ctx.state.reviewDecisions.get(boxId) ?? "keep";
+    }
+    function toggleReviewBox(ctx, boxId) {
+        const next = reviewStatus(ctx, boxId) === "false_positive" ? "keep" : "false_positive";
+        ctx.state.reviewDecisions.set(boxId, next);
+        ctx.render();
+    }
+
+    registry.set("review", {
+        onActivate(ctx) {
+            resetCommonChrome(ctx);
+            const $ = ctx.$;
+            $("reviewPanel").hidden = false;
+            for (const box of reviewBoxes(ctx))
+                if (!ctx.state.reviewDecisions.has(box.id))
+                    ctx.state.reviewDecisions.set(box.id, "keep");
+            $("reviewAddMissed").onclick = () => ctx.arm("rectangle");
+            const images = ctx.state.task?.images ?? [];
+            if (images.length > 1) {
+                $("filmstripBar").hidden = false;
+                $("filmPrev").onclick = () => stepFilm(ctx, -1);
+                $("filmNext").onclick = () => stepFilm(ctx, 1);
+            }
+            this.onRender(ctx);
+        },
+        onRender(ctx) {
+            const $ = ctx.$;
+            const t = M(ctx);
+            const allBoxes = reviewBoxes(ctx);
+            let keepCount = 0, fpCount = 0;
+            for (const b of allBoxes) {
+                if (reviewStatus(ctx, b.id) === "false_positive") fpCount++;
+                else keepCount++;
+            }
+            const missedCount = (ctx.state.task?.rois ?? []).filter(r => !r.deleted && ctx.state.chosen.has(r.id)).length;
+            const summary = $("reviewSummary");
+            summary.replaceChildren();
+            const pill = (cls, text) => {
+                const span = document.createElement("span");
+                span.className = "review-pill " + cls;
+                span.textContent = text;
+                return span;
+            };
+            summary.append(pill("keep", t.reviewKeep(keepCount)), pill("fp", t.reviewFp(fpCount)), pill("missed", t.reviewMissed(missedCount)));
+            $("reviewHint").textContent = t.reviewHint;
+            $("reviewAddMissed").textContent = t.reviewAddMissed;
+            $("reviewAddMissed").disabled = ctx.state.editing || !ctx.state.imageReady;
+
+            const list = $("reviewList");
+            list.replaceChildren();
+            const currentBoxes = allBoxes.filter(b => b.image_id === ctx.state.imageId);
+            if (!currentBoxes.length) {
+                const empty = document.createElement("li");
+                empty.className = "review-empty muted";
+                empty.textContent = t.reviewEmpty;
+                list.append(empty);
+            } else {
+                for (const box of currentBoxes) {
+                    const isFp = reviewStatus(ctx, box.id) === "false_positive";
+                    const li = document.createElement("li");
+                    li.className = "review-item " + (isFp ? "fp" : "keep");
+                    li.dataset.boxId = box.id;
+                    const label = document.createElement("span");
+                    label.className = "review-label";
+                    const title = [box.label || box.id, box.category].filter(Boolean).join(" · ");
+                    label.textContent = box.score != null ? `${title} (${Number(box.score).toFixed(2)})` : title;
+                    const focusBtn = document.createElement("button");
+                    focusBtn.type = "button";
+                    focusBtn.className = "review-focus";
+                    focusBtn.textContent = t.reviewFocus;
+                    focusBtn.onclick = () => ctx.focusBox(box);
+                    const toggleBtn = document.createElement("button");
+                    toggleBtn.type = "button";
+                    toggleBtn.className = "review-toggle " + (isFp ? "fp" : "keep");
+                    toggleBtn.textContent = isFp ? t.reviewToggleFp : t.reviewToggleKeep;
+                    toggleBtn.setAttribute("aria-pressed", String(isFp));
+                    toggleBtn.onclick = () => toggleReviewBox(ctx, box.id);
+                    li.append(label, focusBtn, toggleBtn);
+                    list.append(li);
+                }
+            }
+
+            const images = ctx.state.task?.images ?? [];
+            if (images.length > 1) {
+                $("filmstripBar").hidden = false;
+                renderReviewFilmstrip(ctx, allBoxes);
+            }
+        },
+        onDrawPrimary(ctx) {
+            const $ = ctx.$;
+            const layer = $("rois");
+            const scale = ctx.state.scale || 1;
+            const currentBoxes = reviewBoxes(ctx).filter(b => b.image_id === ctx.state.imageId);
+            for (const box of currentBoxes) {
+                const isFp = reviewStatus(ctx, box.id) === "false_positive";
+                const g = ctx.create("g", { class: "review-box " + (isFp ? "fp" : "keep"), "data-box-id": box.id });
+                const rect = ctx.create("rect", {
+                    x: box.left, y: box.top,
+                    width: Math.max(1, box.right - box.left),
+                    height: Math.max(1, box.bottom - box.top),
+                    "stroke-width": (isFp ? 2.4 : 2.2) / scale,
+                    "stroke-dasharray": isFp ? `${6 / scale} ${4 / scale}` : "none"
+                });
+                const txt = ctx.create("text", {
+                    x: box.left, y: Math.max(12 / scale, box.top - 6 / scale),
+                    class: "selection-label review-box-label" + (isFp ? " fp" : ""),
+                    "font-size": 12 / scale,
+                    "stroke-width": 3 / scale
+                });
+                txt.textContent = (isFp ? "✕ " : "✓ ") + (box.label || box.id) + (box.category ? " " + box.category : "");
+                g.append(rect, txt);
+                g.onpointerdown = event => {
+                    if (ctx.state.mode !== "pan") return;
+                    event.stopPropagation();
+                    toggleReviewBox(ctx, box.id);
+                };
+                layer.append(g);
+            }
+            return false; // Let workbench.js also draw user-added Missed-defect ROIs & handles
+        },
+        buildSubmit(ctx) {
+            const decisions = reviewBoxes(ctx).map(b => ({
+                box_id: b.id,
+                status: reviewStatus(ctx, b.id)
+            }));
+            return {
+                reviewDecisions: decisions,
+                imageIds: (ctx.state.task?.images ?? []).map(i => i.id)
+            };
+        }
+    });
+
+    function renderReviewFilmstrip(ctx, allBoxes) {
+        const $ = ctx.$, t = M(ctx);
+        $("filmPrev").textContent = t.filmPrev;
+        $("filmNext").textContent = t.filmNext;
+        const images = ctx.state.task?.images ?? [];
+        const rois = (ctx.state.task?.rois ?? []).filter(r => !r.deleted && ctx.state.chosen.has(r.id));
+        const list = $("filmstripList");
+        list.replaceChildren();
+        images.forEach((img, index) => {
+            const imgBoxes = allBoxes.filter(b => b.image_id === img.id);
+            let k = 0, f = 0;
+            for (const b of imgBoxes) {
+                if (reviewStatus(ctx, b.id) === "false_positive") f++;
+                else k++;
+            }
+            const m = rois.filter(r => r.image_id === img.id).length;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "film-thumb";
+            btn.setAttribute("role", "option");
+            btn.setAttribute("aria-selected", String(img.id === ctx.state.imageId));
+            btn.dataset.imageId = img.id;
+            const pic = document.createElement("img");
+            pic.alt = img.name;
+            const cached = ctx.getCachedUrl(img.id);
+            if (cached) pic.src = cached;
+            else ctx.loadImageUrl(img.id).then(url => { if (url) pic.src = url; }).catch(() => {});
+            const name = document.createElement("span");
+            name.className = "film-thumb-name";
+            name.textContent = `${index + 1}. ${img.name}`;
+            const badge = document.createElement("span");
+            badge.className = "film-thumb-badge" + (f > 0 || m > 0 ? " done" : "");
+            badge.textContent = `✓${k}` + (f > 0 ? ` ✕${f}` : "") + (m > 0 ? ` ＋${m}` : "");
+            btn.append(pic, name, badge);
+            btn.onclick = () => ctx.switchImage(img.id);
+            list.append(btn);
+        });
+        const idx = images.findIndex(i => i.id === ctx.state.imageId);
+        $("filmstripProgress").textContent = `${idx + 1} / ${images.length}`;
+        $("filmPrev").disabled = idx <= 0 || ctx.state.editing;
+        $("filmNext").disabled = idx < 0 || idx >= images.length - 1 || ctx.state.editing;
     }
 
     window.HalconUiModes = {

@@ -52,7 +52,15 @@ public static class UiModeRegistry
             WhenToUse: "Photometric stereo (4 directional lights), brightfield/darkfield illumination pairs, or multi-exposure HDR where multiple aligned images share one ROI.",
             MinImages: 2,
             DefaultOperations: ["rectangle", "rotated_rectangle", "polygon", "point", "line", "answer"],
-            SupportedOptions: ["sharedRoi", "layerLabels"])
+            SupportedOptions: ["sharedRoi", "layerLabels"]),
+        new(
+            Id: "review",
+            Name: "Detection Bounding-Box Review & Triage",
+            Description: "Interactive overlay of detected bounding boxes where the user clicks any box to mark False Positive vs Confirmed defect, zooms to inspect each box, and draws new boxes for Missed defects.",
+            WhenToUse: "After running a defect/object detection script when the user wants to review detections, mark false positives (誤判), or add missed defect boxes (漏抓) so the AI can refine parameters or rules.",
+            MinImages: 1,
+            DefaultOperations: ["rectangle", "rotated_rectangle", "polygon", "point", "answer"],
+            SupportedOptions: ["reviewRunId", "reviewBoxes"])
     ];
 
     static readonly Dictionary<string, UiModeDefinition> ById =

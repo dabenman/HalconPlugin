@@ -303,7 +303,7 @@ const state = { token: embedded ? "" : location.hash.slice(1), task: null, inter
     roiId: "", geometry: null, dirty: false, chosen: new Set(), chosenImages: new Set(),
     assigned: [], draftPurpose: -1, activeSlot: null, extras: [], editing: false,
     mode: "pan", scale: 1, offset: { x: 0, y: 0 }, host: {}, busy: false, sent: false, sending: false, imageReady: false,
-    lang: "en", manualLang: null, lastStatus: null, pairs: [], pendingPairLeft: null };
+    lang: "en", manualLang: null, lastStatus: null, pairs: [], pendingPairLeft: null, reviewDecisions: new Map() };
 const pending = new Map();
 const previewCache = new Map();
 let sequence = 0, gesture = null, previewUrl, spaceDown = false, polygon = [];
@@ -323,6 +323,8 @@ const modeCtx = {
     loadImageUrl: id => loadImageUrl(id),
     switchImage: id => switchImage(id),
     saveCurrent: () => saveCurrent(),
+    arm: shape => edit(() => arm(shape))(),
+    focusBox: box => focusBox(box),
     action: (...a) => action(...a),
     deleteRoi: roi => deleteRoi(roi),
     render: () => render(),
@@ -441,7 +443,7 @@ if (embedded) {
                 const token = data.params._meta.view_token;
                 if (state.token !== token) {
                     ++imageVersion; state.imageReady = false; state.task = null; state.interaction = null;
-                    state.imageId = ""; state.manualLang = null;
+                    state.imageId = ""; state.manualLang = null; state.pairs = []; state.pendingPairLeft = null; state.reviewDecisions = new Map();
                     for (const url of previewCache.values()) if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
                     previewCache.clear(); refView.imageId = "";
                     previewUrl = null; $("pixels").removeAttribute("href");
@@ -689,6 +691,21 @@ function zoom(scale, x = scene.clientWidth / 2, y = scene.clientHeight / 2) {
     state.offset.x = x - (x - state.offset.x) * ratio;
     state.offset.y = y - (y - state.offset.y) * ratio;
     state.scale = scale; syncZoom(); transform();
+}
+function focusBox(box) {
+    const image = currentImage();
+    if (!image || !scene.clientWidth || !scene.clientHeight) return;
+    const bw = Math.max(16, box.right - box.left);
+    const bh = Math.max(16, box.bottom - box.top);
+    const pad = 4;
+    const targetScale = Math.min(scene.clientWidth / (bw * pad), scene.clientHeight / (bh * pad), 4);
+    const fitScale = Math.min((scene.clientWidth - 24) / image.width, (scene.clientHeight - 24) / image.height, 1);
+    const nextScale = Math.max(fitScale, targetScale);
+    const cx = (box.left + box.right) / 2;
+    const cy = (box.top + box.bottom) / 2;
+    state.scale = nextScale;
+    state.offset = { x: scene.clientWidth / 2 - cx * nextScale, y: scene.clientHeight / 2 - cy * nextScale };
+    syncZoom(); transform();
 }
 function screenPoint(event) {
     const bounds = scene.getBoundingClientRect();
@@ -1110,6 +1127,15 @@ scene.addEventListener("keydown", event => {
 addEventListener("keyup", event => { if (event.code === "Space") spaceDown = false; });
 function selectionNames() {
     const t = L();
+    if (state.interaction.review_feedback) {
+        const fb = state.interaction.review_feedback;
+        const confirmed = fb.confirmed?.length ?? 0;
+        const fps = fb.false_positives?.length ?? 0;
+        const missed = fb.missed?.length ?? 0;
+        return state.lang === "zh-Hant"
+            ? [`確認瑕疵 ${confirmed} 處`, `誤判 ${fps} 處`, `補框漏抓 ${missed} 處`]
+            : [`Confirmed: ${confirmed}`, `False positives: ${fps}`, `Missed: ${missed}`];
+    }
     if (state.interaction.pairs?.length) return state.interaction.pairs.map(p => p.name);
     const names = (state.interaction.selections ?? []).map((ref, index) => {
         const name = state.task.rois.find(roi => roi.id === ref.id)?.name ?? ref.id;
@@ -1138,6 +1164,7 @@ async function resume() {
                 state: state.interaction.state, selections: state.interaction.selections,
                 roi_assignments: state.interaction.roi_assignments,
                 pairs: state.interaction.pairs,
+                review_feedback: state.interaction.review_feedback,
                 supplemental_selections: state.interaction.supplemental_selections, answer: state.interaction.answer };
             if (state.host.updateModelContext)
                 await rpc("ui/update-model-context", { content: [{ type: "text", text: JSON.stringify(context) }] });
@@ -1187,6 +1214,7 @@ async function submit(cancelled) {
         state.interaction = await action("complete", { id: state.interaction.id, revision: state.interaction.revision,
             submission_id: state.submissionId, state: cancelled ? "cancelled" : "completed",
             selections: refs, supplemental_selections: supplemental, pairs: modeSubmit.pairs ?? null,
+            review_decisions: modeSubmit.reviewDecisions ?? null,
             image_ids: finalImageIds, answer: $("answer").value || null });
         render(); await resume();
     } finally { state.busy = false; $("cancel").disabled = false; render(); }

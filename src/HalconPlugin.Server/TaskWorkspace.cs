@@ -326,7 +326,7 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             if (imageIds.Length == 0 && allowsDrawing &&
                 !operations.Contains("image"))
                 throw new PluginException("image_required", "Import the task image before asking for a selection, or allow the user to provide an image.");
-            UiModeOptions? normalizedOptions = NormalizeUiOptions(mode, imageIds, roiPurposes, uiOptions);
+            UiModeOptions? normalizedOptions = NormalizeUiOptions(session, mode, imageIds, roiPurposes, uiOptions);
             var request = new Interaction(Contract.Id(), session, question, imageIds,
                 operations.Distinct().ToArray(), "pending", 1,
                 RoiPurposes: roiPurposes is { Length: > 0 } ? roiPurposes : null,
@@ -338,7 +338,7 @@ public sealed class TaskWorkspace(Store store, Projects projects)
         }
     }
 
-    static UiModeOptions? NormalizeUiOptions(UiModeDefinition mode, string[] imageIds, string[]? roiPurposes, UiModeOptions? options)
+    UiModeOptions? NormalizeUiOptions(string session, UiModeDefinition mode, string[] imageIds, string[]? roiPurposes, UiModeOptions? options)
     {
         string[]? purposeImages = options?.RoiPurposeImageIds is { Length: > 0 } pi ? pi : null;
         if (purposeImages is not null)
@@ -369,7 +369,68 @@ public sealed class TaskWorkspace(Store store, Projects projects)
                 : null;
             return new UiModeOptions(SharedRoi: options?.SharedRoi ?? true, LayerLabels: labels, RoiPurposeImageIds: purposeImages);
         }
+        if (mode.Id == "review")
+        {
+            string? runId = string.IsNullOrWhiteSpace(options?.ReviewRunId) ? null : options.ReviewRunId.Trim();
+            ReviewBox[] boxes = options?.ReviewBoxes is { Length: > 0 } supplied
+                ? supplied
+                : runId is not null ? ExtractReviewBoxesFromRun(session, runId, imageIds) : [];
+            var normalized = new List<ReviewBox>(boxes.Length);
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                var b = boxes[i];
+                string imgId = string.IsNullOrWhiteSpace(b.ImageId) ? imageIds[0] : b.ImageId;
+                if (!imageIds.Contains(imgId))
+                    throw new PluginException("invalid_ui_options", $"Review box '{b.Id}' references image '{imgId}' which is not in imageIds.");
+                if (!double.IsFinite(b.Top) || !double.IsFinite(b.Left) || !double.IsFinite(b.Bottom) || !double.IsFinite(b.Right))
+                    throw new PluginException("invalid_ui_options", "Review box coordinates must be finite numbers.");
+                double top = Math.Min(b.Top, b.Bottom), bottom = Math.Max(b.Top, b.Bottom);
+                double left = Math.Min(b.Left, b.Right), right = Math.Max(b.Left, b.Right);
+                if (bottom - top < 1) { bottom = top + 1; }
+                if (right - left < 1) { right = left + 1; }
+                string boxId = string.IsNullOrWhiteSpace(b.Id) ? $"D{i + 1}" : b.Id.Trim();
+                if (!seenIds.Add(boxId)) boxId = $"{boxId}_{i + 1}";
+                normalized.Add(b with { Id = boxId, ImageId = imgId, Top = top, Left = left, Bottom = bottom, Right = right });
+            }
+            return new UiModeOptions(ReviewRunId: runId, ReviewBoxes: normalized.ToArray(), RoiPurposeImageIds: purposeImages);
+        }
         return purposeImages is null ? null : new UiModeOptions(RoiPurposeImageIds: purposeImages);
+    }
+
+    ReviewBox[] ExtractReviewBoxesFromRun(string session, string runId, string[] imageIds)
+    {
+        var run = projects.GetRun(session, runId);
+        if (run.Result.Data is not JsonElement data || data.ValueKind != JsonValueKind.Object)
+            return [];
+        if (!data.TryGetProperty("_objects", out var objects) || objects.ValueKind != JsonValueKind.Array)
+            return [];
+        var outputImageMap = (run.Input.Outputs ?? [])
+            .Where(o => o.OverlayOn is not null)
+            .ToDictionary(o => o.Name, o => run.Input.Inputs?.FirstOrDefault(i => i.Name == o.OverlayOn && i.Kind == "image")?.ImageInfo?.Id, StringComparer.OrdinalIgnoreCase);
+        string fallbackImage = run.Input.ImageInfo?.Id is { } primary && imageIds.Contains(primary) ? primary : imageIds[0];
+        var result = new List<ReviewBox>();
+        int idx = 0;
+        foreach (var item in objects.EnumerateArray())
+        {
+            if (!item.TryGetProperty("bounds", out var bounds)) continue;
+            string? artifact = item.TryGetProperty("artifact", out var artProp) ? artProp.GetString() : null;
+            string imgId = artifact is not null && outputImageMap.TryGetValue(artifact, out var mapped) && mapped is not null && imageIds.Contains(mapped)
+                ? mapped : fallbackImage;
+            string boxId = item.TryGetProperty("id", out var idProp) && idProp.GetString() is { Length: > 0 } rawId ? rawId : $"D{idx + 1}";
+            int index = item.TryGetProperty("index", out var idxProp) ? idxProp.GetInt32() : idx + 1;
+            result.Add(new ReviewBox(
+                Id: boxId,
+                ImageId: imgId,
+                Top: bounds.GetProperty("top").GetDouble(),
+                Left: bounds.GetProperty("left").GetDouble(),
+                Bottom: bounds.GetProperty("bottom").GetDouble(),
+                Right: bounds.GetProperty("right").GetDouble(),
+                Label: $"#{index}",
+                Artifact: artifact));
+            idx++;
+        }
+        return result.ToArray();
     }
 
     public Interaction Interaction(string session, string id)
@@ -431,13 +492,31 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             foreach (string image in answer.ImageIds)
                 if (!request.ImageIds.Contains(projects.Image(session, image).Id))
                     throw new PluginException("invalid_selection", "Choose an image offered by this interaction.");
-            if (answer.State == "completed" && selected.Length == 0 &&
+            ReviewFeedback? reviewFeedback = null;
+            if (answer.State == "completed" && request.UiMode == "review")
+            {
+                var boxes = request.UiOptions?.ReviewBoxes ?? [];
+                var decisions = (answer.ReviewDecisions ?? [])
+                    .ToDictionary(d => d.BoxId, d => d.Status, StringComparer.OrdinalIgnoreCase);
+                List<ReviewBox> kept = [];
+                List<ReviewBox> fps = [];
+                foreach (var box in boxes)
+                {
+                    string status = decisions.TryGetValue(box.Id, out var s) ? s : "keep";
+                    if (string.Equals(status, "false_positive", StringComparison.OrdinalIgnoreCase))
+                        fps.Add(box);
+                    else
+                        kept.Add(box);
+                }
+                reviewFeedback = new ReviewFeedback(request.UiOptions?.ReviewRunId, kept.ToArray(), fps.ToArray(), selected);
+            }
+            if (answer.State == "completed" && request.UiMode != "review" && selected.Length == 0 &&
                 answer.ImageIds.Length == 0 && string.IsNullOrWhiteSpace(answer.Answer))
                 throw new PluginException("answer_required", "Choose an image or selection, or enter an answer.");
             var result = request with { State = answer.State, Revision = request.Revision + 1,
                 Selections = selected, SelectedImageIds = answer.State == "cancelled" ? [] : answer.ImageIds,
                 SelectionSnapshots = confirmed.ToArray(), SupplementalSelections = supplemental,
-                Pairs = pairs,
+                Pairs = pairs, ReviewFeedback = reviewFeedback,
                 RoiAssignments = answer.State == "completed" && request.RoiPurposes is { } requested
                     ? requested.Zip(selected, (purpose, selection) => new RoiPurposeAssignment(purpose, selection)).ToArray()
                     : null,
@@ -447,6 +526,11 @@ public sealed class TaskWorkspace(Store store, Projects projects)
                 .Append(("interaction", result.Id, (object)result));
             store.PutObjects(session, writes);
             WriteRecord(session, $"interactions/{result.Id}-r{result.Revision}.json", result);
+            if (reviewFeedback is not null && reviewFeedback.RunId is { Length: > 0 } revRunId)
+            {
+                string summary = $"Review triage: {reviewFeedback.Confirmed.Length} confirmed, {reviewFeedback.FalsePositives.Length} false_positive, {reviewFeedback.Missed.Length} missed.";
+                RecordFeedback(session, new Feedback(Contract.Id(), revRunId, "review", null, null, summary));
+            }
             return result;
         }
     }

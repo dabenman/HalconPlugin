@@ -16,7 +16,12 @@ public record ScriptVersion(string Id, string SessionId, string Name, string Eng
     string Sha256, SourceFile[] Dependencies, DateTimeOffset Created, ScriptFormat? Format = null,
     JsonElement? DefaultParameters = null);
 public record UiModeOptions(string? ReferenceImageId = null, bool SharedRoi = false, int? MinPairs = null,
-    string[]? LayerLabels = null, string[]? RoiPurposeImageIds = null);
+    string[]? LayerLabels = null, string[]? RoiPurposeImageIds = null,
+    string? ReviewRunId = null, ReviewBox[]? ReviewBoxes = null);
+public record ReviewBox(string Id, string ImageId, double Top, double Left, double Bottom, double Right,
+    string? Label = null, string? Category = null, double? Score = null, string? Artifact = null);
+public record ReviewDecision(string BoxId, string Status, string? Note = null);
+public record ReviewFeedback(string? RunId, ReviewBox[] Confirmed, ReviewBox[] FalsePositives, RoiRevisionRef[] Missed);
 public record RoiRevisionRef(string Id, int Revision);
 public record RoiPurposeAssignment(string Purpose, RoiRevisionRef Selection);
 public record RoiPairRef(string Name, RoiRevisionRef Left, RoiRevisionRef Right);
@@ -26,10 +31,12 @@ public record Interaction(string Id, string SessionId, string Question, string[]
     string[]? SelectedImageIds = null, Roi[]? SelectionSnapshots = null,
     string[]? RoiPurposes = null, RoiPurposeAssignment[]? RoiAssignments = null,
     RoiRevisionRef[]? SupplementalSelections = null,
-    string? UiMode = null, UiModeOptions? UiOptions = null, RoiPairRef[]? Pairs = null);
+    string? UiMode = null, UiModeOptions? UiOptions = null, RoiPairRef[]? Pairs = null,
+    ReviewFeedback? ReviewFeedback = null);
 public record InteractionAnswer(string Id, int Revision, string SubmissionId, string State,
     RoiRevisionRef[] Selections, string[] ImageIds, string? Answer = null,
-    RoiRevisionRef[]? SupplementalSelections = null, RoiPairRef[]? Pairs = null);
+    RoiRevisionRef[]? SupplementalSelections = null, RoiPairRef[]? Pairs = null,
+    ReviewDecision[]? ReviewDecisions = null);
 public record DeliveryFile(string Name, string Path, string MimeType, long Bytes, string Sha256);
 public record Delivery(string Id, string SessionId, string? ScriptVersionId, string? RunId,
     string ExecutionState, string Verification, DeliveryFile[] Files);
