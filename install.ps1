@@ -47,6 +47,47 @@ function Invoke-Quiet([scriptblock]$Cmd) {
     try { & $Cmd 2>$null | Out-Null } catch { } finally { $ErrorActionPreference = $prev }
 }
 
+$ClaudeUiPermissions = @(
+    'mcp__halcon__halcon_ui_action',
+    'mcp__halcon__halcon_ui_preview',
+    'mcp__halcon__halcon_ui_upload',
+    'mcp__halcon__halcon_ui_import_attachment'
+)
+
+function Update-ClaudeUiPermissions([bool]$Add) {
+    $settingsPath = Join-Path $env:USERPROFILE '.claude\settings.json'
+    if (-not $Add -and -not (Test-Path -LiteralPath $settingsPath)) { return }
+    $parent = Split-Path $settingsPath -Parent
+    if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+    $json = $null
+    if (Test-Path -LiteralPath $settingsPath) {
+        try { $json = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json } catch { Write-Warn "Could not parse $settingsPath; skipping Claude UI permission update."; return }
+    }
+    if (-not $json) { $json = [PSCustomObject]@{} }
+    if (-not ($json.PSObject.Properties.Name -contains 'permissions') -or -not $json.permissions) {
+        $json | Add-Member -MemberType NoteProperty -Name 'permissions' -Value ([PSCustomObject]@{ allow = @() }) -Force
+    }
+    if (-not ($json.permissions.PSObject.Properties.Name -contains 'allow') -or $null -eq $json.permissions.allow) {
+        $json.permissions | Add-Member -MemberType NoteProperty -Name 'allow' -Value @() -Force
+    }
+    $current = [System.Collections.Generic.List[string]]::new()
+    foreach ($item in @($json.permissions.allow)) { if ($item) { [void]$current.Add([string]$item) } }
+    if ($Add) {
+        foreach ($perm in $ClaudeUiPermissions) {
+            if (-not $current.Contains($perm)) { [void]$current.Add($perm) }
+        }
+    } else {
+        foreach ($perm in $ClaudeUiPermissions) {
+            [void]$current.Remove($perm)
+        }
+    }
+    $json.permissions.allow = @($current.ToArray())
+    $out = $json | ConvertTo-Json -Depth 12
+    [IO.File]::WriteAllText($settingsPath, $out, (New-Object Text.UTF8Encoding($false)))
+    if ($Add) { Write-Ok "Pre-approved HALCON MCP App widget UI tools in $settingsPath." }
+    else { Write-Ok "Removed HALCON MCP App widget UI permissions from $settingsPath." }
+}
+
 function Resolve-CodexExecutable([string]$Requested) {
     if (-not [string]::IsNullOrWhiteSpace($Requested) -and $Requested -ne 'codex') {
         if (Test-Path -LiteralPath $Requested) { return (Get-Item -LiteralPath $Requested).FullName }
@@ -187,6 +228,7 @@ if ($Action -eq 'uninstall') {
         }
         if (Test-Path -LiteralPath $claudeSkillDst) { Remove-Item -LiteralPath $claudeSkillDst -Recurse -Force }
         if (Test-Path -LiteralPath $claudeBundle) { Remove-Item -LiteralPath $claudeBundle -Recurse -Force }
+        Update-ClaudeUiPermissions -Add:$false
         Write-Ok "Claude Code MCP server, binaries, and skill removed."
     }
 
@@ -398,6 +440,7 @@ try {
         } else {
             Write-Warn "Claude CLI not found in PATH. Copied binaries to $claudeBundle and skill to $claudeSkillDst; register MCP manually: claude mcp add --scope user halcon -- dotnet `"$serverDll`""
         }
+        Update-ClaudeUiPermissions -Add:$true
     }
 
     Write-Host ""
