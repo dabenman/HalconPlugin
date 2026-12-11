@@ -77,33 +77,26 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 ### 3.2 一鍵免編譯安裝（支援 Codex / Antigravity / Claude Code）
 
-#### 方式 A：透過 GitHub CLI（推薦，私有倉庫直接可用）
+#### 方式 A：一般 PowerShell 真正一行安裝（最推薦：免 `gh`、免登入、自動偵測 Store 版 Codex Desktop）
+
+打開一個**一般的 Windows PowerShell**（或 PowerShell 7）視窗，貼上這一行執行：
 
 ```powershell
-# 自動偵測電腦上已安裝的平台（Codex / Antigravity / Claude Code）並安裝
+powershell -ExecutionPolicy Bypass -Command "iex (curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | Out-String)"
+```
+
+腳本會自動檢查 `.NET 10 ASP.NET Core Runtime` 與 `HALCON 26.11.1`、下載預編譯 `win-x64` Release ZIP、自動偵測 **Codex CLI／Microsoft Store 版 Codex Desktop**、**Antigravity** 與 **Claude Code**，全程免編譯完成安裝。
+
+若只想安裝到單一平台（例如只裝到 Codex）：
+
+```powershell
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1" -Platform codex
+```
+
+#### 方式 B：透過 GitHub CLI (`gh`)
+
+```powershell
 gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1"
-```
-
-指定單一平台安裝：
-
-```powershell
-# 只安裝至 Codex
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform codex
-
-# 只安裝至 Antigravity
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform antigravity
-
-# 只安裝至 Claude Code
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform claude
-```
-
-> 若沒有安裝 PowerShell 7（`pwsh`），將上方 `pwsh` 換成 `powershell -ExecutionPolicy Bypass` 即可。
-
-#### 方式 B：公開倉庫或使用 `GITHUB_TOKEN`（不需安裝 `gh`）
-
-```powershell
-# 若倉庫為私有，先設定 $env:GITHUB_TOKEN = "<你的 GitHub PAT>"
-irm https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | iex
 ```
 
 #### 方式 C：離線／廠區內網電腦安裝
@@ -114,9 +107,9 @@ irm https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | i
 pwsh -NoProfile -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
 ```
 
-#### 方式 D：直接交給本地 Agent 自動安裝（複製 Prompt 即可）
+#### 方式 D：交給本地 Agent 自動安裝（複製 Prompt 即可）
 
-直接把以下 Prompt 貼給目標電腦的 **Codex / Antigravity / Claude Code**：
+> **Codex Desktop 注意事項**：Codex 對話內的終端跑在沙盒中，無法直接寫入 `%USERPROFILE%\.codex`。若使用 Codex Desktop，請直接用上方的**方式 A（一般 PowerShell 一行指令）**；使用 Antigravity / Claude Code 或想先讓 Agent 幫你檢查環境時，可貼上以下 Prompt：
 
 ```text
 請幫我免編譯安裝 HALCON Plugin（GitHub 倉庫：dabenman/HalconPlugin）：

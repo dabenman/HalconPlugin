@@ -77,33 +77,26 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 ### 3.2 ワンコマンド・ビルド不要インストール（Codex / Antigravity / Claude Code）
 
-#### 方法 A：GitHub CLI (`gh`) を使う（推奨・プライベートリポジトリ対応）
+#### 方法 A：通常の PowerShell で 1 行インストール（推奨・`gh` 不要・Store 版 Codex Desktop 自動検出）
+
+**通常の Windows PowerShell**（または PowerShell 7）を開いて次の 1 行を実行します：
 
 ```powershell
-# インストール済みホスト（Codex / Antigravity / Claude Code）を自動検出して導入
+powershell -ExecutionPolicy Bypass -Command "iex (curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | Out-String)"
+```
+
+`.NET 10 ASP.NET Core Runtime` と `HALCON 26.11.1` を自動チェックし、ビルド済み `win-x64` ZIP を取得して **Codex CLI／Microsoft Store 版 Codex Desktop**・**Antigravity**・**Claude Code** を自動検出・導入します。
+
+単一プラットフォームのみ指定する場合（例：Codex のみ）：
+
+```powershell
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1" -Platform codex
+```
+
+#### 方法 B：GitHub CLI (`gh`) を使用
+
+```powershell
 gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1"
-```
-
-特定のプラットフォームのみインストールする場合：
-
-```powershell
-# Codex のみ
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform codex
-
-# Antigravity のみ
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform antigravity
-
-# Claude Code のみ
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform claude
-```
-
-> PowerShell 7 (`pwsh`) が未導入の場合は、`pwsh` を `powershell -ExecutionPolicy Bypass` に置き換えて実行してください。
-
-#### 方法 B：パブリックリポジトリまたは `GITHUB_TOKEN` を使用（`gh` 不要）
-
-```powershell
-# プライベートリポジトリの場合は事前に $env:GITHUB_TOKEN = "<GitHub PAT>" を設定
-irm https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | iex
 ```
 
 #### 方法 C：オフライン／工場内ネットワーク PC
@@ -114,9 +107,9 @@ GitHub Releases から `install.ps1` と `halcon-plugin-0.3.7-win-x64.zip` を�
 pwsh -NoProfile -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
 ```
 
-#### 方法 D：ローカル AI エージェントにインストールを任せる（プロンプトを貼り付けるだけ）
+#### 方法 D：ローカル AI エージェントに任せる（プロンプトを貼り付け）
 
-対象 PC の **Codex / Antigravity / Claude Code** に以下をそのまま貼り付けてください：
+> **Codex Desktop での注意**：Codex チャット内のシェルはサンドボックスで動作し、`%USERPROFILE%\.codex` への書き込みが制限されます。Codex Desktop では通常の PowerShell で**方法 A** を実行してください。Antigravity / Claude Code や事前チェックには以下を使用できます：
 
 ```text
 HALCON Plugin（GitHub リポジトリ: dabenman/HalconPlugin）をビルド不要のリリース版からインストールしてください：

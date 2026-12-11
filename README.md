@@ -79,33 +79,26 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 ### 3.2 One-Command Zero-Build Install (Codex / Antigravity / Claude Code)
 
-#### Option A: Via GitHub CLI (`gh`) — Recommended (Works with Private Repos)
+#### Option A: True One-Liner in Regular PowerShell (Recommended — No `gh`, No Login, Auto-Detects Store Codex Desktop)
+
+Open a **regular Windows PowerShell** (or PowerShell 7) window and paste this single line:
 
 ```powershell
-# Auto-detect installed platforms (Codex / Antigravity / Claude Code) and install latest release
+powershell -ExecutionPolicy Bypass -Command "iex (curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | Out-String)"
+```
+
+It automatically checks `.NET 10 ASP.NET Core Runtime` + `HALCON 26.11.1`, downloads the prebuilt `win-x64` Release ZIP, auto-detects **Codex CLI / Microsoft Store Codex Desktop**, **Antigravity**, and **Claude Code**, and completes installation with zero compilation.
+
+To target only one platform (e.g., Codex only):
+
+```powershell
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1" -Platform codex
+```
+
+#### Option B: Via GitHub CLI (`gh`)
+
+```powershell
 gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1"
-```
-
-Target a specific platform:
-
-```powershell
-# Codex only
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform codex
-
-# Antigravity only
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform antigravity
-
-# Claude Code only
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1" -Platform claude
-```
-
-> If PowerShell 7 (`pwsh`) is not installed, replace `pwsh` with `powershell -ExecutionPolicy Bypass`.
-
-#### Option B: Public Repo or `GITHUB_TOKEN` (No `gh` Required)
-
-```powershell
-# For private repos, set $env:GITHUB_TOKEN = "<your-github-pat>" first
-irm https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | iex
 ```
 
 #### Option C: Offline / Air-Gapped Machine
@@ -116,11 +109,9 @@ Download `install.ps1` and `halcon-plugin-0.3.7-win-x64.zip` from GitHub Release
 pwsh -NoProfile -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
 ```
 
-(If `codex` is not on PATH, pass `-Codex "C:\path\to\codex.exe"`.)
-
 #### Option D: Let Your Local AI Agent Install It (Copy-Paste Prompt)
 
-Paste this prompt directly into **Codex / Antigravity / Claude Code** on the target PC:
+> **Note for Codex Desktop**: Codex chat runs shell commands inside a sandbox that blocks writing to `%USERPROFILE%\.codex`. For Codex Desktop, prefer **Option A** in a regular Windows PowerShell window. For Antigravity / Claude Code (or to let the agent pre-check your environment), paste this prompt:
 
 ```text
 Please install HALCON Plugin (GitHub repo: dabenman/HalconPlugin) using the prebuilt release without compiling from source:

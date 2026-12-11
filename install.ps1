@@ -34,6 +34,35 @@ function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan 
 function Write-Ok([string]$msg)   { Write-Host "  [OK] $msg" -ForegroundColor Green }
 function Write-Warn([string]$msg) { Write-Host "  [WARN] $msg" -ForegroundColor Yellow }
 
+function Resolve-CodexExecutable([string]$Requested) {
+    if (-not [string]::IsNullOrWhiteSpace($Requested) -and $Requested -ne 'codex') {
+        if (Test-Path -LiteralPath $Requested) { return (Get-Item -LiteralPath $Requested).FullName }
+        $cmd = Get-Command $Requested -ErrorAction SilentlyContinue
+        if ($cmd) { return $cmd.Source }
+        return $null
+    }
+    $inPath = Get-Command 'codex' -ErrorAction SilentlyContinue
+    if ($inPath) { return $inPath.Source }
+    # Microsoft Store Codex Desktop (OpenAI.Codex)
+    try {
+        $pkg = Get-AppxPackage -Name 'OpenAI.Codex*' -ErrorAction SilentlyContinue |
+            Sort-Object Version -Descending | Select-Object -First 1
+        if ($pkg -and $pkg.InstallLocation) {
+            $storeExe = Join-Path $pkg.InstallLocation 'app\resources\codex.exe'
+            if (Test-Path -LiteralPath $storeExe) { return $storeExe }
+        }
+    } catch { }
+    # Fallback scan of WindowsApps if Get-AppxPackage is unavailable
+    $winApps = Join-Path $env:ProgramFiles 'WindowsApps'
+    if (Test-Path -LiteralPath $winApps) {
+        $candidate = Get-ChildItem -LiteralPath $winApps -Directory -Filter 'OpenAI.Codex_*' -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'app\resources\codex.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($candidate) { return $candidate }
+    }
+    return $null
+}
+
 # 1. Pre-flight environment checks (no compilation required, only runtime + HALCON 26.11.1)
 if (-not $SkipChecks) {
     Write-Step "Checking environment requirements (Windows x64, .NET 10 ASP.NET Core Runtime, HALCON 26.11.1)..."
@@ -175,9 +204,10 @@ try {
     Write-Ok "Package version $($manifest.version) extracted."
 
     # 4. Detect target platforms
+    $resolvedCodex = Resolve-CodexExecutable $Codex
     $targets = @()
     if ($Platform -eq 'auto') {
-        if (Get-Command $Codex -ErrorAction SilentlyContinue) { $targets += 'codex' }
+        if ($resolvedCodex) { $targets += 'codex' }
         if (Test-Path (Join-Path $env:USERPROFILE '.gemini\config')) { $targets += 'antigravity' }
         if ((Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:USERPROFILE '.claude'))) { $targets += 'claude' }
         if ($targets.Count -eq 0) {
@@ -204,17 +234,17 @@ try {
     # 5A. Install for Codex (prebuilt local marketplace + codex plugin add)
     if ($targets -contains 'codex') {
         Write-Step "Installing HALCON Plugin for Codex..."
-        $codexCmd = Get-Command $Codex -ErrorAction SilentlyContinue
-        if (-not $codexCmd) {
-            throw "Codex CLI ('$Codex') not found in PATH. Pass -Codex <path-to-codex.exe>."
+        if (-not $resolvedCodex) {
+            throw "Codex CLI / Desktop ('codex.exe') not found in PATH or WindowsApps. Pass -Codex <path-to-codex.exe>."
         }
+        Write-Ok "Using Codex executable: $resolvedCodex"
         $marketRoot = [IO.Path]::GetFullPath($InstallRoot)
         $codexBundle = Join-Path $marketRoot 'halcon-plugin'
         Stop-HalconServerAt $codexBundle
         New-Item -ItemType Directory -Force -Path $marketRoot | Out-Null
         if (Test-Path -LiteralPath $codexBundle) { Remove-Item -LiteralPath $codexBundle -Recurse -Force }
         Copy-Item -LiteralPath $bundleSource -Destination $codexBundle -Recurse -Force
-        & (Join-Path $codexBundle 'install.ps1') -Codex $Codex
+        & (Join-Path $codexBundle 'install.ps1') -Codex $resolvedCodex
         Write-Ok "Codex installation complete. Reload the HALCON plugin connection in Codex."
     }
 
