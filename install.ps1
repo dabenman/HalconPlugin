@@ -71,6 +71,32 @@ if (-not $SkipChecks) {
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) ("halcon-plugin-install-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
 
+function Invoke-FileDownload([string]$Url, [string]$OutFile, [hashtable]$Headers = @{}) {
+    $lastErr = $null
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        try {
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
+            Invoke-WebRequest -Uri $Url -Headers $Headers -OutFile $OutFile -TimeoutSec 120 -UseBasicParsing
+            if ((Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
+        } catch {
+            $lastErr = $_
+            Write-Warn "Download attempt $attempt failed via Invoke-WebRequest: $($_.Exception.Message)"
+        }
+        # Fallback to Windows curl.exe with --ssl-no-revoke (handles corporate CRL/proxy CRYPT_E_REVOCATION_OFFLINE)
+        $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
+        if ($curlCmd) {
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
+            $curlArgs = @('-fsSL', '--ssl-no-revoke', '--connect-timeout', '30', '--max-time', '180', '-o', $OutFile)
+            foreach ($k in $Headers.Keys) { $curlArgs += @('-H', "${k}: $($Headers[$k])") }
+            $curlArgs += $Url
+            & curl.exe @curlArgs
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
+        }
+        Start-Sleep -Seconds (2 * $attempt)
+    }
+    throw "Failed to download $Url after 3 attempts. Last error: $($lastErr.Exception.Message)"
+}
+
 try {
     if ([string]::IsNullOrWhiteSpace($ZipPath)) {
         Write-Step "Downloading prebuilt HALCON Plugin package from GitHub Releases ($Repo, $Version)..."
@@ -80,8 +106,9 @@ try {
             $ghArgs = @('release', 'download')
             if ($Version -ne 'latest') { $ghArgs += $Version }
             $ghArgs += @('-R', $Repo, '-p', 'halcon-plugin-*-win-x64.zip', '-D', $tempDir, '--clobber')
-            & gh @ghArgs
+            & gh @ghArgs 2>$null
             if ($LASTEXITCODE -eq 0) { $downloaded = $true }
+            else { Write-Warn "gh release download did not succeed (exit $LASTEXITCODE); falling back to HTTPS download." }
         }
         if (-not $downloaded) {
             $apiUrl = if ($Version -eq 'latest') {
@@ -89,26 +116,48 @@ try {
             } else {
                 "https://api.github.com/repos/$Repo/releases/tags/$Version"
             }
-            $headers = @{ 'User-Agent' = 'halcon-plugin-installer' }
-            if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
+            $apiHeaders = @{ 'User-Agent' = 'halcon-plugin-installer'; 'Accept' = 'application/vnd.github+json' }
+            if ($env:GITHUB_TOKEN) { $apiHeaders['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
             try {
-                $release = Invoke-RestMethod -Uri $apiUrl -Headers $headers
+                $release = Invoke-RestMethod -Uri $apiUrl -Headers $apiHeaders -TimeoutSec 60
             } catch {
-                throw "Failed to download release from $Repo. If this is a private repository, sign in with 'gh auth login' or set GITHUB_TOKEN, or pass -ZipPath <local-zip>. Error: $($_.Exception.Message)"
+                throw "Failed to query release metadata from $Repo. If this is a private repository, sign in with 'gh auth login' or set GITHUB_TOKEN, or pass -ZipPath <local-zip>. Error: $($_.Exception.Message)"
             }
             $asset = $release.assets | Where-Object { $_.name -like 'halcon-plugin-*-win-x64.zip' } | Select-Object -First 1
             if (-not $asset) { throw "Release $($release.tag_name) does not contain a halcon-plugin-*-win-x64.zip asset." }
             $targetZip = Join-Path $tempDir $asset.name
-            Invoke-WebRequest -Uri $asset.browser_download_url -Headers $headers -OutFile $targetZip
+            if ($env:GITHUB_TOKEN) {
+                # Private GitHub Release assets require the Asset API URL with Accept: application/octet-stream
+                $dlHeaders = @{
+                    'User-Agent'    = 'halcon-plugin-installer'
+                    'Authorization' = "Bearer $($env:GITHUB_TOKEN)"
+                    'Accept'        = 'application/octet-stream'
+                }
+                Invoke-FileDownload -Url $asset.url -OutFile $targetZip -Headers $dlHeaders
+            } else {
+                $dlHeaders = @{ 'User-Agent' = 'halcon-plugin-installer' }
+                Invoke-FileDownload -Url $asset.browser_download_url -OutFile $targetZip -Headers $dlHeaders
+            }
         }
         $foundZip = Get-ChildItem -LiteralPath $tempDir -Filter 'halcon-plugin-*-win-x64.zip' | Select-Object -First 1
         if (-not $foundZip) { throw "Could not find downloaded halcon-plugin-*-win-x64.zip in $tempDir." }
         $ZipPath = $foundZip.FullName
-        Write-Ok "Downloaded $($foundZip.Name)."
+        Write-Ok "Downloaded $($foundZip.Name) ($($foundZip.Length) bytes)."
     } else {
         $ZipPath = [IO.Path]::GetFullPath($ZipPath)
         if (-not (Test-Path -LiteralPath $ZipPath)) { throw "ZipPath not found: $ZipPath" }
         Write-Ok "Using local package: $ZipPath"
+    }
+
+    # Verify ZIP integrity before extracting (catches truncated downloads cleanly)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    try {
+        $z = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        $entryCount = $z.Entries.Count
+        $z.Dispose()
+        if ($entryCount -lt 5) { throw "ZIP archive contains too few entries ($entryCount)." }
+    } catch {
+        throw "Downloaded ZIP appears incomplete or corrupted ($ZipPath): $($_.Exception.Message)"
     }
 
     # 3. Extract prebuilt bundle to staging directory
