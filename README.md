@@ -120,6 +120,18 @@ pwsh -NoProfile -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -
 
 （若 `codex` 不在預設 PATH，可加上 `-Codex "C:\path\to\codex.exe"`。）
 
+#### 方式 D：直接交給本地 Agent 自動安裝（複製 Prompt 即可）
+
+不想自己手動開終端機執行指令時，可直接把下面這段 Prompt 貼到目標電腦的 **Codex / Antigravity / Claude Code** 對話中，讓本地 Agent 自動檢查環境、下載預編譯 Release 套件並完成安裝：
+
+```text
+請幫我免編譯安裝 HALCON Plugin（GitHub 倉庫：dabenman/HalconPlugin）：
+1. 先檢查本機是否為 Windows x64、是否已安裝 .NET 10 ASP.NET Core Runtime (x64)，以及 HALCON 26.11.1（確認 bin\x64-win64\halcon.dll 與 halconxl.dll 存在；若有缺少請直接告訴我缺哪一項與下載方式）。
+2. 不要 git clone，也不要在本機編譯原始碼；請直接從 dabenman/HalconPlugin 最新 GitHub Release 下載 install.ps1（優先用 gh release download，若沒有 gh 則從 https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 下載）。
+3. 執行該 install.ps1（若系統沒有 pwsh 請改用 powershell -ExecutionPolicy Bypass），依我目前使用的平台自動安裝預編譯好的 win-x64 套件（不要覆蓋我其他既有插件）。
+4. 安裝完成後回報安裝路徑、版本號，以及接下來是否需要重新載入插件或開新對話驗證 halcon_get_environment。
+```
+
 安裝完成後，請**重新載入 Codex／Antigravity 的插件連線**（或重啟軟體），並開一個**新的對話**讓工具生效。
 
 ---
