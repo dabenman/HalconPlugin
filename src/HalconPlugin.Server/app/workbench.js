@@ -8,6 +8,11 @@ const I18N = {
         loadingQuestion: "Loading question…",
         defaultQuestion: "Please indicate the required visual information",
         langGroup: "Language",
+        togglePanel: "Panel",
+        fullscreen: "Fullscreen",
+        exitFullscreen: "Exit fullscreen",
+        openBrowser: "Pop out",
+        saveOnly: "Save",
         cancel: "Cancel",
         editorSection: "Image selection",
         imageList: "Select image",
@@ -209,6 +214,11 @@ const I18N = {
         connecting: "正在連線…",
         submitContinue: "送出並繼續",
         confirmSubmit: "確認並送出",
+        togglePanel: "面板",
+        fullscreen: "全螢幕",
+        exitFullscreen: "離開全螢幕",
+        openBrowser: "獨立視窗",
+        saveOnly: "儲存",
         shapes: { point: "點", line: "線", polygon: "多邊形", rectangle: "矩形", rotated_rectangle: "旋轉矩形" },
         hints: {
             pan: "點選區域即可編輯。拖曳邊角縮放，拖曳外側圓點旋轉。拖曳空白處可平移影像。",
@@ -363,7 +373,9 @@ function applyLanguage(lang) {
         btn.setAttribute("aria-pressed", String(btn.dataset.lang === state.lang));
     });
     if (state.task) {
-        $("question").textContent = state.interaction?.question ?? t.defaultQuestion;
+        const q = state.interaction?.question ?? t.defaultQuestion;
+        $("question").textContent = q;
+        $("question").title = q;
         if (!state.imageReady && !$("empty").hidden) {
             const img = currentImage();
             if (state.task.session.preview_policy === "local_only" && embedded) $("emptyText").textContent = t.localOnlyEmpty;
@@ -377,6 +389,10 @@ function applyLanguage(lang) {
         const entry = t[key];
         const msg = typeof entry === "function" ? entry(...args) : entry;
         if (msg) status(msg, error, state.lastStatus);
+    }
+    updateHostActionButtons();
+    if ($("fullscreenBtn") && state.hostContext?.displayMode === "fullscreen") {
+        $("fullscreenBtn").textContent = t.exitFullscreen;
     }
     render();
 }
@@ -432,11 +448,73 @@ function rpc(method, params) {
     });
 }
 const notify = (method, params) => parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+function applyHostContext(ctx) {
+    if (!ctx) return;
+    state.hostContext = { ...(state.hostContext ?? {}), ...ctx };
+    const hc = state.hostContext;
+    const displayMode = hc.displayMode ?? "inline";
+    const maxH = hc.containerDimensions?.maxHeight;
+    const isInline = embedded && displayMode !== "fullscreen" && maxH != null && maxH > 0;
+    document.documentElement.classList.toggle("layout-inline", isInline);
+    if (isInline) {
+        const targetH = Math.min(720, Math.max(460, Math.floor(maxH - 8)));
+        document.documentElement.style.setProperty("--inline-height", targetH + "px");
+        notify("ui/notifications/size-changed", { width: window.innerWidth, height: targetH });
+    } else {
+        document.documentElement.style.removeProperty("--inline-height");
+    }
+    const modes = Array.isArray(hc.availableDisplayModes) ? hc.availableDisplayModes : [];
+    const fsBtn = $("fullscreenBtn");
+    if (fsBtn) {
+        const canFs = embedded && modes.includes("fullscreen");
+        fsBtn.hidden = !canFs;
+        fsBtn.textContent = displayMode === "fullscreen" ? L().exitFullscreen : L().fullscreen;
+        fsBtn.setAttribute("aria-pressed", String(displayMode === "fullscreen"));
+    }
+    updateHostActionButtons();
+    if (state.imageReady) requestAnimationFrame(() => fit());
+}
+function updateHostActionButtons() {
+    const popBtn = $("openBrowserBtn");
+    if (popBtn) popBtn.hidden = !(embedded && state.browserUrl && state.host?.openLinks);
+    if (embedded && !state.host?.message && !state.host?.updateModelContext) {
+        $("complete").textContent = L().saveOnly;
+    }
+}
+$("togglePanelBtn")?.addEventListener("click", () => {
+    const main = $("inputView");
+    const collapsed = main.classList.toggle("panel-collapsed");
+    $("togglePanelBtn").setAttribute("aria-pressed", String(!collapsed));
+    if (state.imageReady) requestAnimationFrame(() => fit());
+});
+$("fullscreenBtn")?.addEventListener("click", guard(async () => {
+    const nextMode = state.hostContext?.displayMode === "fullscreen" ? "inline" : "fullscreen";
+    const res = await rpc("ui/request-display-mode", { mode: nextMode });
+    applyHostContext({ displayMode: res?.mode ?? nextMode });
+}));
+$("openBrowserBtn")?.addEventListener("click", guard(async () => {
+    if (!state.browserUrl) return;
+    await rpc("ui/open-link", { url: state.browserUrl });
+}));
+if (typeof ResizeObserver !== "undefined" && $("viewport")) {
+    let lastVpW = 0, lastVpH = 0;
+    new ResizeObserver(() => {
+        const r = $("viewport").getBoundingClientRect();
+        const w = Math.round(r.width), h = Math.round(r.height);
+        if (w <= 0 || h <= 0 || (w === lastVpW && h === lastVpH)) return;
+        lastVpW = w; lastVpH = h;
+        if (state.imageReady) fit();
+    }).observe($("viewport"));
+}
 if (embedded) {
     document.documentElement.classList.add("embedded");
     addEventListener("message", event => {
         if (event.source !== parent || event.data?.jsonrpc !== "2.0") return;
         const data = event.data;
+        if (data.method === "ui/notifications/host-context-changed" && data.params) {
+            applyHostContext(data.params);
+            return;
+        }
         if (data.method === "ui/notifications/tool-input" && data.params?.arguments?.file) $("attachment").hidden = false;
         if (data.method === "ui/notifications/tool-result" && data.params?._meta?.view_token) {
             hostReady.then(() => {
@@ -452,6 +530,7 @@ if (embedded) {
                 }
                 state.token = token;
                 state.browserUrl = data.params.structuredContent?.browser_url;
+                updateHostActionButtons();
                 return load().catch(error => { if (state.token === token) report(error); });
             }).catch(report);
         }
@@ -461,13 +540,15 @@ if (embedded) {
         if (data.error) waiting.reject(new Error(data.error.message));
         else waiting.resolve(data.result);
     });
-    hostReady = rpc("ui/initialize", { appInfo: { name: "HALCON input", version: "0.3.7" },
+    hostReady = rpc("ui/initialize", { appInfo: { name: "HALCON input", version: "0.3.8" },
         appCapabilities: {}, protocolVersion: "2026-01-26" }).then(reply => {
         state.host = reply.hostCapabilities ?? {};
         state.hostInfo = reply.hostInfo ?? {};
         notify("ui/notifications/initialized");
+        applyHostContext(reply.hostContext ?? {});
         let lastWidth = 0, lastHeight = 0;
         new ResizeObserver(() => {
+            if (!document.documentElement.classList.contains("layout-inline")) return;
             const width = window.innerWidth;
             const height = Math.ceil(document.body.getBoundingClientRect().height);
             if (width === lastWidth && height === lastHeight) return;

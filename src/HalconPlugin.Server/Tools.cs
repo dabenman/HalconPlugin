@@ -60,11 +60,18 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
 
     [McpServerTool(Name = "halcon_open_workbench", Title = "HALCON Workbench", ReadOnly = true)]
     [McpAppUi(ResourceUri = Workbench.Uri)]
-    [Description("Compatibility session viewer. For user visual questions prefer halcon_request_interaction inside Chat. Browser URLs are for explicit legacy/development use; they do not establish native embedded App integration.")]
-    public CallToolResult Open(string sessionId) => Reply(() =>
+    [McpMeta("com.google.antigravity/ui", JsonValue = """{"entrypoints":[{"type":"aux_pane","title":"HALCON Workbench"},{"type":"global","title":"HALCON Workbench"}]}""")]
+    [Description("Open the HALCON Workbench viewer (renders in Antigravity Side Pane / Global view, or inline on other hosts). Pass sessionId when targeting a specific session; empty arguments open the latest active session and pending interaction.")]
+    public CallToolResult Open(string? sessionId = null) => Reply(() =>
     {
-        var link = workbench.Link(sessionId);
-        var result = Result(new { session_id = sessionId, browser_url = link.Url, preview_policy = projects.Require(sessionId).PreviewPolicy });
+        string? targetSession = string.IsNullOrWhiteSpace(sessionId) ? projects.LatestSession()?.Id : sessionId;
+        if (string.IsNullOrWhiteSpace(targetSession))
+            return Result(new { state = "no_active_session", message = "No active HALCON session yet. Create a session or start a visual inspection task in chat." });
+        var latestInteraction = tasks.LatestInteraction(targetSession);
+        if (string.IsNullOrWhiteSpace(sessionId) && latestInteraction is not null)
+            return OpenInteraction(latestInteraction);
+        var link = workbench.Link(targetSession);
+        var result = Result(new { session_id = targetSession, browser_url = link.Url, preview_policy = projects.Require(targetSession).PreviewPolicy });
         result.Meta = new JsonObject { ["view_token"] = link.Token };
         return result;
     });

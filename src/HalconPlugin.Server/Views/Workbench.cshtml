@@ -15,6 +15,9 @@
 <header class="question-header">
   <div><p class="eyebrow"><span data-i18n="eyebrow">HALCON / Visual Input</span><span id="modeBadge" class="mode-badge" hidden></span></p><h1 id="question" data-i18n="loadingQuestion">Loading question…</h1><p id="sessionName" class="muted"></p></div>
   <div class="header-actions">
+    <button id="togglePanelBtn" type="button" aria-pressed="true" data-i18n="togglePanel">Panel</button>
+    <button id="fullscreenBtn" type="button" data-i18n="fullscreen" hidden>Fullscreen</button>
+    <button id="openBrowserBtn" type="button" data-i18n="openBrowser" hidden>Pop out</button>
     <div class="lang-switch" role="group" data-i18n-aria="langGroup" aria-label="Language">
       <button type="button" data-lang="en" aria-pressed="true">EN</button>
       <button type="button" data-lang="zh-Hant" aria-pressed="false">繁中</button>
@@ -140,7 +143,7 @@
       </details>
       <div class="actions" id="roiActions"><button id="saveRoi" type="button" data-i18n="saveSelection">Save selection</button></div>
     </div>
-    <label id="answerLabel"><span data-i18n="notesLabel">Notes</span><textarea id="answer" rows="3" data-i18n-placeholder="notesPlaceholder" placeholder="Add notes if needed"></textarea></label>
+    <label id="answerLabel"><span data-i18n="notesLabel">Notes</span><textarea id="answer" rows="2" data-i18n-placeholder="notesPlaceholder" placeholder="Add notes if needed"></textarea></label>
     <p id="roiHelp" class="hint" data-i18n="roiHelp">Check the regions to include. Any current edit is saved automatically on submit.</p>
   </aside>
 </main>

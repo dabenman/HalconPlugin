@@ -62,6 +62,29 @@ public sealed class Store
         return values.ToArray();
     }
 
+    public T? Latest<T>(string kind)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT json FROM objects WHERE kind=$kind ORDER BY rowid DESC LIMIT 1";
+        cmd.Parameters.AddWithValue("$kind", kind);
+        return cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<T>(json, Contract.Json) : default;
+    }
+
+    public T[] ListAll<T>(string kind, int limit = 20)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT json FROM objects WHERE kind=$kind ORDER BY rowid DESC LIMIT $limit";
+        cmd.Parameters.AddWithValue("$kind", kind);
+        cmd.Parameters.AddWithValue("$limit", limit);
+        using var reader = cmd.ExecuteReader();
+        List<T> values = [];
+        while (reader.Read())
+            values.Add(JsonSerializer.Deserialize<T>(reader.GetString(0), Contract.Json)!);
+        return values.ToArray();
+    }
+
     public void Put<T>(string session, string kind, string id, T value) => PutMany(session, kind, [(id, value)]);
 
     public void PutObjects(string session, IEnumerable<(string Kind, string Id, object Value)> values)

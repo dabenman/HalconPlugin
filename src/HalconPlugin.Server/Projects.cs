@@ -34,6 +34,9 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         return session;
     }
 
+    public Session? LatestSession() =>
+        store.ListAll<Session>("session", 20).FirstOrDefault(s => !s.Closed);
+
     public SessionView View(string id)
     {
         lock (gate)

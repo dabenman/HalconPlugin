@@ -120,14 +120,28 @@ public sealed partial class Tools
 
     [McpServerTool(Name = "halcon_request_interaction", Title = "Provide Visual Input")]
     [McpAppUi(ResourceUri = Workbench.Uri)]
-    [Description("Open the embedded image/ROI editor. Choose uiMode to match the task (single, filmstrip, split, pairs, stack, review; call halcon_list_ui_modes to inspect all registered modes). For uiMode='review', pass reviewRunId (auto-loads detected region/xld bounding boxes) or explicit reviewBoxes so the user can click boxes to mark false positives and draw new boxes for missed defects. Resolve script format first when needed. Supply imported image IDs and allowed operations; one roiPurposes entry per required ROI, and optional roiPurposeImageIds (parallel to roiPurposes) so clicking each ROI slot automatically switches focus to its target image. After opening, end the setup turn and wait for the App's submission message. Read roi_assignments, pairs, or review_feedback on the next turn.")]
-    public CallToolResult RequestInteraction(string sessionId, string question, string[]? imageIds = null,
+    [McpMeta("com.google.antigravity/ui", JsonValue = """{"entrypoints":[{"type":"aux_pane","title":"HALCON Visual Input"}]}""")]
+    [Description("Open the embedded image/ROI editor (auto-opens in Antigravity Side Pane; renders inline/fullscreen on Codex & Claude). Always pass sessionId and question when starting a new interaction. Choose uiMode to match the task (single, filmstrip, split, pairs, stack, review; call halcon_list_ui_modes to inspect all registered modes). For uiMode='review', pass reviewRunId (auto-loads detected region/xld bounding boxes) or explicit reviewBoxes so the user can click boxes to mark false positives and draw new boxes for missed defects. Resolve script format first when needed. Supply imported image IDs and allowed operations; one roiPurposes entry per required ROI, and optional roiPurposeImageIds (parallel to roiPurposes) so clicking each ROI slot automatically switches focus to its target image. After opening, end the setup turn and wait for the App's submission message. Read roi_assignments, pairs, or review_feedback on the next turn.")]
+    public CallToolResult RequestInteraction(string? sessionId = null, string? question = null, string[]? imageIds = null,
         string[]? operations = null, string[]? roiPurposes = null, string? uiMode = null,
         string? referenceImageId = null, bool? sharedRoi = null, int? minPairs = null, string[]? layerLabels = null,
         string[]? roiPurposeImageIds = null, string? reviewRunId = null, ReviewBox[]? reviewBoxes = null) =>
-        Reply(() => OpenInteraction(tasks.Request(sessionId, question, imageIds, operations, roiPurposes, uiMode,
-            new UiModeOptions(referenceImageId, sharedRoi ?? (uiMode == "stack"), minPairs, layerLabels, roiPurposeImageIds,
-                reviewRunId, reviewBoxes))));
+        Reply(() =>
+        {
+            if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(question))
+            {
+                var latest = tasks.LatestInteraction(sessionId);
+                if (latest is not null)
+                    return OpenInteraction(latest);
+                var latestSession = string.IsNullOrWhiteSpace(sessionId) ? projects.LatestSession() : projects.Require(sessionId);
+                if (latestSession is not null)
+                    return Open(latestSession.Id);
+                return Result(new { state = "no_active_interaction", message = "No active visual interaction yet. Start an inspection task in chat to open the editor here." });
+            }
+            return OpenInteraction(tasks.Request(sessionId, question, imageIds, operations, roiPurposes, uiMode,
+                new UiModeOptions(referenceImageId, sharedRoi ?? (uiMode == "stack"), minPairs, layerLabels, roiPurposeImageIds,
+                    reviewRunId, reviewBoxes)));
+        });
 
     [McpServerTool(Name = "halcon_get_interaction", ReadOnly = true)]
     [Description("Read a pending, completed or cancelled visual question and its submitted selection/image references. Resume from its answer.")]
@@ -136,9 +150,18 @@ public sealed partial class Tools
 
     [McpServerTool(Name = "halcon_reopen_interaction", Title = "Edit Visual Input")]
     [McpAppUi(ResourceUri = Workbench.Uri)]
+    [McpMeta("com.google.antigravity/ui", JsonValue = """{"entrypoints":[{"type":"aux_pane","title":"HALCON Edit Visual Input"}]}""")]
     [Description("Reopen a previous visual question to revise the input, retaining its earlier task history.")]
-    public CallToolResult ReopenInteraction(string sessionId, string interactionId) =>
-        Reply(() => OpenInteraction(tasks.Reopen(sessionId, interactionId)));
+    public CallToolResult ReopenInteraction(string? sessionId = null, string? interactionId = null) =>
+        Reply(() =>
+        {
+            if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(interactionId))
+            {
+                var latest = tasks.LatestInteraction(sessionId);
+                return latest is not null ? OpenInteraction(latest) : Open(sessionId);
+            }
+            return OpenInteraction(tasks.Reopen(sessionId, interactionId));
+        });
 
     CallToolResult OpenInteraction(Interaction request)
     {

@@ -440,6 +440,14 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             throw new PluginException("not_found", "Interaction not in this task.");
     }
 
+    public Interaction? LatestInteraction(string? session = null)
+    {
+        var list = string.IsNullOrWhiteSpace(session)
+            ? store.ListAll<Interaction>("interaction", 30)
+            : store.List<Interaction>(session, "interaction").Reverse().ToArray();
+        return list.FirstOrDefault(i => i.State == "pending") ?? list.FirstOrDefault();
+    }
+
     public Interaction Complete(string session, InteractionAnswer answer)
     {
         lock (projects.SyncRoot)
