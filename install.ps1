@@ -142,13 +142,14 @@ try {
     Write-Step "Target platform(s): $($targets -join ', ')"
 
     function Stop-HalconServerAt([string]$pathFragment) {
+        $normTarget = $pathFragment.Replace('/', '\')
         Get-CimInstance Win32_Process -Filter "Name = 'dotnet.exe'" -ErrorAction SilentlyContinue | Where-Object {
-            $_.CommandLine -and $_.CommandLine -like "*$pathFragment*" -and $_.CommandLine -like '*HalconPlugin.Server.dll*'
+            $_.CommandLine -and $_.CommandLine.Replace('/', '\') -like "*$normTarget*" -and $_.CommandLine -like '*HalconPlugin.Server.dll*'
         } | ForEach-Object {
             Write-Host "  Stopping running HALCON MCP server PID $($_.ProcessId)..."
             Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
         }
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 600
     }
 
     # 5A. Install for Codex (prebuilt local marketplace + codex plugin add)
