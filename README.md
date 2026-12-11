@@ -46,16 +46,16 @@ Chat-led **MVTec HALCON 26.11** algorithm development, interactive ROI & detecti
 | `HALCON_LICENSE_SERVER` | Explicit HALCON network license server | Inherits system / HALCON license config |
 | `HALCON_XL_AUTO_THRESHOLD` | Custom image dimension threshold (px) for auto XL routing | `32768` (HALCON Standard limit) |
 
-### 2.3 Licensing & Third-Party Notices
+### 2.3 Licensing & Mutual Protection Notices
 
-1. **MVTec HALCON License (Required Separately)**
-   - This plugin does **not** redistribute native HALCON libraries (`halcon.dll`, `halconxl.dll`) or licenses. You must install a validly licensed **MVTec HALCON 26.11.1** runtime on the target machine.
-   - Prebuilt release bundles include MVTec's official .NET assemblies (`MVTec.HalconDotNet`, `MVTec.HalconDotNetXL`, `MVTec.HScriptEngineDotNet` `26111.0.0`) subject to the MVTec EULA (`licenses/MVTec-eula.txt` in the release package).
-2. **Open-Source Dependencies** (see [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES))
-   - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
-   - `Microsoft.Data.Sqlite` — MIT
-   - `SQLitePCLRaw` — Apache-2.0
-   - `SQLite` — Public Domain
+- **Project License**: Licensed under the **[Apache License, Version 2.0](LICENSE)** — Copyright © 2026 **Dabenman**. See [NOTICE](NOTICE) for full attribution and boundary terms.
+- **1. Independence & Trademark Notice**: `MVTec`, `HALCON`, `HDevelop`, and `HScript` are trademarks or registered trademarks of MVTec Software GmbH. This repository is an **independently developed personal tool by Dabenman** and is not an official product of MVTec Software GmbH (nor warranted or endorsed by MVTec unless separately agreed in writing).
+- **2. MVTec HALCON Native Runtime & EULA Boundary**: The Apache-2.0 license applies solely to the original source code of this project. Prebuilt release bundles include MVTec's official .NET assemblies (`MVTec.HalconDotNet`, `MVTec.HalconDotNetXL`, `MVTec.HScriptEngineDotNet` `26111.0.0`), which remain governed by the **MVTec EULA** (`licenses/MVTec-eula.txt`). Native HALCON 26.11.1 libraries (`halcon.dll`, `halconxl.dll`) and a valid HALCON license are **not** included and must be legally obtained separately.
+- **3. Independent Authorship & Open-Source Dependencies**: Maintained as an independent personal development tool by **Dabenman** (provided "AS IS" without warranty under Apache-2.0). Open-source dependencies remain under their respective licenses (see [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)):
+  - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
+  - `Microsoft.Data.Sqlite` — MIT
+  - `SQLitePCLRaw` — Apache-2.0
+  - `SQLite` — Public Domain
 
 ---
 

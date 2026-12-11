@@ -1,0 +1,45 @@
+HALCON Plugin (halcon-plugin)
+Copyright 2026 Dabenman
+
+This software is an independently developed personal tool created by Dabenman
+and licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+1. Independence & Trademark Notice
+================================================================================
+"MVTec", "HALCON", "HDevelop", and "HScript" are trademarks or registered
+trademarks of MVTec Software GmbH.
+
+This project is an independent integration tool developed personally by
+Dabenman. Unless separately agreed in writing, it is NOT an official product
+of MVTec Software GmbH and carries no official endorsement, support, or
+warranty from MVTec Software GmbH.
+
+================================================================================
+2. MVTec HALCON Native Runtime & EULA Boundary
+================================================================================
+The Apache License 2.0 applies solely to the original source code authored for
+this repository.
+
+- Prebuilt release bundles include MVTec .NET language interface packages
+  (MVTec.HalconDotNet, MVTec.HalconDotNetXL, MVTec.HScriptEngineDotNet
+  26111.0.0), which remain governed by the MVTec End User License Agreement
+  (see licenses/MVTec-eula.txt in release packages).
+- Native MVTec HALCON 26.11.1 libraries (halcon.dll, halconxl.dll) and a valid
+  MVTec HALCON runtime/development license are NOT redistributed with this
+  project and must be legally obtained and installed separately by the user.
+- This tool must not be used to circumvent MVTec HALCON licensing requirements.
+
+================================================================================
+3. Independent Authorship & Third-Party Open-Source Components
+================================================================================
+This repository is maintained as an independent personal development tool by
+Dabenman and does not transfer or grant any proprietary rights beyond those
+explicitly stated in the Apache License 2.0.
+
+Third-party open-source dependencies remain under their respective licenses
+(see plugin/THIRD-PARTY-NOTICES):
+- ModelContextProtocol / ModelContextProtocol.Extensions.Apps (Apache-2.0)
+- Microsoft.Data.Sqlite (MIT)
+- SQLitePCLRaw (Apache-2.0)
+- SQLite (Public Domain)

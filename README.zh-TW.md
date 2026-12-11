@@ -46,16 +46,16 @@
 | `HALCON_LICENSE_SERVER` | 指定 HALCON 網路授權伺服器 | 沿用系統／HALCON 預設授權設定 |
 | `HALCON_XL_AUTO_THRESHOLD` | 自訂自動切換 XL 的影像邊長門檻（像素） | `32768`（HALCON Standard 上限） |
 
-### 2.3 授權方式與第三方元件聲明
+### 2.3 授權方式與雙方權益聲明
 
-1. **MVTec HALCON 授權（需另行合法取得）**
-   - 本插件**不包含** HALCON 原生執行庫（`halcon.dll`、`halconxl.dll`）與授權；使用者必須在執行機器上另行安裝合法授權的 **MVTec HALCON 26.11.1**。
-   - 打包產物內含 MVTec 官方 .NET 封裝套件（`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` `26111.0.0`），其使用受 MVTec EULA 規範（打包後位於 `licenses/MVTec-eula.txt`）。
-2. **開源相依元件**（詳見 [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)）
-   - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
-   - `Microsoft.Data.Sqlite` — MIT
-   - `SQLitePCLRaw` — Apache-2.0
-   - `SQLite` — Public Domain
+- **專案授權**：本專案採用 **[Apache License 2.0](LICENSE)** 授權，著作權歸屬 **Copyright © 2026 Dabenman**（個人獨立開發工具）。完整聲明請見 [NOTICE](NOTICE)。
+- **1. 獨立性與商標聲明**：`MVTec`、`HALCON`、`HDevelop`、`HScript` 為 MVTec Software GmbH 之商標或註冊商標。本專案為 **Dabenman 個人獨立開發之整合工具**，除非另行書面約定，非屬 MVTec Software GmbH 官方產品或官方保固範圍。
+- **2. MVTec 原生套件與授權邊界**：Apache-2.0 授權**僅適用於本專案自寫程式碼**。預編譯包內附之 MVTec 官方 .NET 介面套件（`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` `26111.0.0`）仍受 **MVTec EULA**（`licenses/MVTec-eula.txt`）約束；原生 HALCON 26.11.1 執行庫（`halcon.dll`、`halconxl.dll`）與合法授權**不包含於本專案內**，使用者須另行合法取得。
+- **3. 個人獨立開發歸屬與開源相依元件**：本專案由 **Dabenman** 以個人工具名義獨立維護，依 Apache-2.0 以「現狀（AS IS）」提供並排除默示擔保。第三方開源相依元件維持各自授權（詳見 [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)）：
+  - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
+  - `Microsoft.Data.Sqlite` — MIT
+  - `SQLitePCLRaw` — Apache-2.0
+  - `SQLite` — Public Domain
 
 ---
 

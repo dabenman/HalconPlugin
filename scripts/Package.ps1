@@ -27,6 +27,10 @@ $globalPackages = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else {
 }
 New-Item -ItemType Directory -Path (Join-Path $stage 'licenses') -Force | Out-Null
 Copy-Item (Join-Path $globalPackages 'mvtec.hscriptenginedotnet/26111.0.0/eula_dotnet_core.txt') (Join-Path $stage 'licenses/MVTec-eula.txt')
+foreach ($legalFile in @('LICENSE', 'NOTICE')) {
+    $srcLegal = Join-Path $root $legalFile
+    if (Test-Path -LiteralPath $srcLegal) { Copy-Item $srcLegal (Join-Path $stage $legalFile) -Force }
+}
 if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $archive, [IO.Compression.CompressionLevel]::Optimal, $true)
 '{"name":"halcon-local","plugins":[{"name":"halcon-plugin","source":{"source":"local","path":"./halcon-plugin"}}]}' |

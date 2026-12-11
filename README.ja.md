@@ -46,16 +46,16 @@
 | `HALCON_LICENSE_SERVER` | HALCON ネットワークライセンスサーバ | システム／HALCON 標準設定を継承 |
 | `HALCON_XL_AUTO_THRESHOLD` | XL 自動切替の辺長しきい値（ピクセル） | `32768`（HALCON Standard 上限） |
 
-### 2.3 ライセンスおよびサードパーティ表記
+### 2.3 ライセンスおよび双方保護条項
 
-1. **MVTec HALCON ライセンス（別途必要）**
-   - 本プラグインには HALCON ネイティブライブラリ（`halcon.dll`、`halconxl.dll`）およびライセンスは含まれません。実行 PC に正規ライセンスの **MVTec HALCON 26.11.1** を別途インストールしてください。
-   - ビルド済みリリースパッケージには MVTec 公式 .NET アセンブリ（`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` `26111.0.0`）が含まれ、MVTec EULA（`licenses/MVTec-eula.txt`）が適用されます。
-2. **オープンソース依存ライブラリ**（詳細は [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES) を参照）
-   - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
-   - `Microsoft.Data.Sqlite` — MIT
-   - `SQLitePCLRaw` — Apache-2.0
-   - `SQLite` — Public Domain
+- **プロジェクトライセンス**：本プロジェクトは **[Apache License 2.0](LICENSE)** の下で公開されています（Copyright © 2026 **Dabenman**）。詳細は [NOTICE](NOTICE) を参照してください。
+- **1. 独立性および商標表記**：`MVTec`、`HALCON`、`HDevelop`、`HScript` は MVTec Software GmbH の商標または登録商標です。本プロジェクトは **Dabenman が個人で独立開発した統合ツール**であり、別途書面による合意がない限り MVTec Software GmbH の公式製品または公式保証対象ではありません。
+- **2. MVTec ネイティブランタイムおよび EULA の境界**：Apache-2.0 は**本リポジトリの独自ソースコードのみ**に適用されます。ビルド済みパッケージに同梱される MVTec 公式 .NET アセンブリ（`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` `26111.0.0`）には **MVTec EULA**（`licenses/MVTec-eula.txt`）が適用されます。ネイティブ HALCON 26.11.1 ライブラリ（`halcon.dll`、`halconxl.dll`）および正規ライセンスは含まれず、別途正規に入手・導入する必要があります。
+- **3. 個人開発帰属およびオープンソース依存ライブラリ**：**Dabenman** の個人開発ツールとして独立維持されており、Apache-2.0 に基づき「現状有姿（AS IS）」で提供されます。サードパーティ OSS は各自のライセンスに従います（[plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)）：
+  - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
+  - `Microsoft.Data.Sqlite` — MIT
+  - `SQLitePCLRaw` — Apache-2.0
+  - `SQLite` — Public Domain
 
 ---
 
