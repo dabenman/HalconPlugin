@@ -190,9 +190,10 @@ try {
         throw "Downloaded ZIP appears incomplete or corrupted ($ZipPath): $($_.Exception.Message)"
     }
 
-    # 3. Extract prebuilt bundle to staging directory
+    # 3. Extract prebuilt bundle to staging directory (compatible with both PowerShell 5.1 and 7)
     $stageRoot = Join-Path $tempDir 'extracted'
-    Expand-Archive -LiteralPath $ZipPath -DestinationPath $stageRoot -Force
+    if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+    [IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $stageRoot)
     $bundleSource = Join-Path $stageRoot 'halcon-plugin'
     if (-not (Test-Path -LiteralPath (Join-Path $bundleSource 'plugin.json'))) {
         if (Test-Path -LiteralPath (Join-Path $stageRoot 'plugin.json')) {
