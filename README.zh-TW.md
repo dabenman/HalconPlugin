@@ -82,7 +82,7 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 打開一個**一般的 Windows PowerShell**（或 PowerShell 7）視窗，貼上這一行執行：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "iex (curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | Out-String)"
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
 ```
 
 腳本會自動檢查 `.NET 10 ASP.NET Core Runtime` 與 `HALCON 26.11.1`、下載預編譯 `win-x64` Release ZIP、自動偵測 **Codex CLI／Microsoft Store 版 Codex Desktop**、**Antigravity** 與 **Claude Code**，全程免編譯完成安裝。

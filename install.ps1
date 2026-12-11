@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Zero-build one-command installer for HALCON Plugin (Codex / Antigravity / Claude Code).
     Downloads the prebuilt win-x64 release ZIP (or uses a local -ZipPath) and installs without

@@ -84,7 +84,7 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 Open a **regular Windows PowerShell** (or PowerShell 7) window and paste this single line:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "iex (curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 | Out-String)"
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
 ```
 
 It automatically checks `.NET 10 ASP.NET Core Runtime` + `HALCON 26.11.1`, downloads the prebuilt `win-x64` Release ZIP, auto-detects **Codex CLI / Microsoft Store Codex Desktop**, **Antigravity**, and **Claude Code**, and completes installation with zero compilation.
