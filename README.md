@@ -83,12 +83,12 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 **Command Prompt (`cmd.exe`)**:
 ```cmd
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
 ```
 
 **PowerShell**:
 ```powershell
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
 ```
 
 It automatically checks `.NET 10 ASP.NET Core Runtime` + `HALCON 26.11.1`, downloads the prebuilt `win-x64` Release ZIP, auto-detects **Codex CLI / Microsoft Store Codex Desktop**, **Antigravity**, and **Claude Code**, and completes installation with zero compilation (works on stock Windows PowerShell 5.1 as well as PowerShell 7).
@@ -96,7 +96,7 @@ It automatically checks `.NET 10 ASP.NET Core Runtime` + `HALCON 26.11.1`, downl
 To target only one platform (e.g., Codex only):
 
 ```cmd
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
 #### Option B: Via GitHub CLI (`gh`)
@@ -120,7 +120,7 @@ Paste this prompt directly into **Antigravity**, **Claude Code**, or **Codex** (
 ```text
 Please install HALCON Plugin (GitHub repo: dabenman/HalconPlugin) in one shot using the prebuilt win-x64 release (do NOT git clone and do NOT compile from source):
 1. Run this command directly (request unsandboxed/escalated permission if your sandbox blocks writing to ~/.codex or ~/.gemini):
-   curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
+   curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
 2. The installer automatically checks .NET 10 ASP.NET Core Runtime (x64) and HALCON 26.11.1, downloads the prebuilt win-x64 ZIP, and auto-detects Codex (including Microsoft Store Codex Desktop), Antigravity, and Claude Code.
 3. If host policy forbids writing outside the workspace, tell me clearly and output the exact single-line cmd command above for me to run in Windows Command Prompt.
 4. Report the installed version, install path, and remind me to reload plugins / open a new chat to verify `halcon_get_environment`.

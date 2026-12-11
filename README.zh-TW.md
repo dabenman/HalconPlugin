@@ -81,12 +81,12 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 **命令提示字元（`cmd.exe`）**：
 ```cmd
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
 ```
 
 **PowerShell**：
 ```powershell
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
 ```
 
 腳本完整相容 Windows 內建 PowerShell 5.1 與 PowerShell 7，會自動檢查 `.NET 10 ASP.NET Core Runtime` 與 `HALCON 26.11.1`、下載預編譯 `win-x64` Release ZIP、自動偵測 **Codex CLI／Microsoft Store 版 Codex Desktop**、**Antigravity** 與 **Claude Code**，全程免編譯一次裝到位。
@@ -94,7 +94,7 @@ curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/Halcon
 若只想安裝到單一平台（例如只裝到 Codex）：
 
 ```cmd
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
 #### 方式 B：透過 GitHub CLI (`gh`)
@@ -118,7 +118,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\hal
 ```text
 請幫我免編譯一次裝到位安裝 HALCON Plugin（GitHub 倉庫：dabenman/HalconPlugin，不要 git clone，也不要在本機編譯）：
 1. 請直接執行以下指令（若目前沙盒限制無法寫入 ~/.codex 或 ~/.gemini，請立刻向我申請沙盒外／提權執行權限）：
-   curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
+   curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
 2. 腳本會自動檢查 .NET 10 ASP.NET Core Runtime (x64) 與 HALCON 26.11.1、下載預編譯 win-x64 ZIP，並自動偵測 Codex（含 Store 版 Codex Desktop）、Antigravity 與 Claude Code。
 3. 若主機政策完全禁止寫入家目錄，請明確告知並把上面這一行 cmd 指令原封不動給我手動貼上執行。
 4. 完成後回報安裝路徑、版本號，以及重新載入插件／開新對話驗證 halcon_get_environment 的步驟。
