@@ -76,7 +76,7 @@
         <div id="primaryPaneHead" class="pane-head" hidden><span id="primaryPaneTitle"></span><span id="primaryPaneMeta" class="muted"></span></div>
         <div id="viewport">
           <svg id="scene" tabindex="0" role="img" data-i18n-aria="sceneAria" aria-label="Image and editable selections, arrow keys to pan, +/- to zoom"><g id="world"><image id="pixels"></image><image id="blendPixels" opacity="0"></image><g id="rois"></g><g id="draft"></g><g id="handles"></g></g></svg>
-          <div id="empty"><p id="emptyText" data-i18n="preparingImage">Preparing image…</p><button id="retryImage" type="button" data-i18n="retryImage" hidden>Reload image</button></div>
+          <div id="empty"><p id="emptyText" data-i18n="preparingImage">Preparing image…</p><div class="empty-actions"><button id="emptyOpenBrowser" class="primary" type="button" data-i18n="openEditorInBrowser" hidden>Open editor in browser</button><button id="retryImage" type="button" data-i18n="retryImage" hidden>Reload image</button></div><a id="emptyBrowserLink" class="muted" target="_blank" rel="noopener" hidden></a></div>
         </div>
       </div>
     </div>

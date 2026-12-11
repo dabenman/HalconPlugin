@@ -78,6 +78,8 @@ const I18N = {
         timeoutHost: "No response from the chat host. You can retry.",
         loadingQuestionImage: "Loading question and image…",
         imageNotLoaded: "Image failed to load. You can retry here; your edits are preserved.",
+        openEditorInBrowser: "Open editor in browser",
+        widgetBlocked: "This host restricts embedded widget callbacks. Open the local browser editor below to draw & submit, then return to chat to continue.",
         operationFailed: "Operation failed.",
         useChatLink: "Please open this view from the active chat interaction.",
         readyPrompt: "Provide the requested information, then submit to continue.",
@@ -231,6 +233,8 @@ const I18N = {
         timeoutHost: "未收到對話主程式的回覆，可重試。",
         loadingQuestionImage: "正在讀取這次問題與影像…",
         imageNotLoaded: "影像尚未載入。可以在這裡重試，已提供的資訊會保留。",
+        openEditorInBrowser: "在本機瀏覽器開啟編輯器",
+        widgetBlocked: "目前主機限制內嵌視窗回呼本機工具。請點下方按鈕在本機瀏覽器開啟編輯器完成框選與送出，再回到對話請 AI 繼續。",
         operationFailed: "操作失敗。",
         useChatLink: "請使用這次對話提供的互動連結。",
         readyPrompt: "提供這次需要的資訊，完成後繼續對話。",
@@ -432,10 +436,24 @@ function statusKey(key, error = false, ...args) {
     status(message, error, { key, args, error });
 }
 function report(error) {
-    status(error.message || String(error), true);
+    const msg = error?.message || String(error);
+    status(msg, true);
     if (!state.imageReady && state.token) {
-        $("emptyText").textContent = L().imageNotLoaded;
-        $("empty").hidden = false; $("retryImage").hidden = false;
+        const isWidgetRestricted = embedded && /widget|couldn.?t run|not allowed|forbidden|denied/i.test(msg);
+        $("emptyText").textContent = isWidgetRestricted ? L().widgetBlocked : L().imageNotLoaded;
+        $("empty").hidden = false;
+        $("retryImage").hidden = false;
+        const openBtn = $("emptyOpenBrowser");
+        const link = $("emptyBrowserLink");
+        if (openBtn && embedded && state.browserUrl) {
+            openBtn.textContent = L().openEditorInBrowser;
+            openBtn.hidden = false;
+        }
+        if (link && embedded && state.browserUrl) {
+            link.href = state.browserUrl;
+            link.textContent = state.browserUrl;
+            link.hidden = false;
+        }
     }
 }
 function guard(action) { return event => Promise.resolve().then(() => action(event)).catch(report); }
@@ -492,10 +510,15 @@ $("fullscreenBtn")?.addEventListener("click", guard(async () => {
     const res = await rpc("ui/request-display-mode", { mode: nextMode });
     applyHostContext({ displayMode: res?.mode ?? nextMode });
 }));
-$("openBrowserBtn")?.addEventListener("click", guard(async () => {
+async function openInLocalBrowser() {
     if (!state.browserUrl) return;
-    await rpc("ui/open-link", { url: state.browserUrl });
-}));
+    if (embedded && state.host?.openLinks) {
+        try { await rpc("ui/open-link", { url: state.browserUrl }); return; } catch { }
+    }
+    window.open(state.browserUrl, "_blank", "noopener");
+}
+$("openBrowserBtn")?.addEventListener("click", guard(openInLocalBrowser));
+$("emptyOpenBrowser")?.addEventListener("click", guard(openInLocalBrowser));
 if (typeof ResizeObserver !== "undefined" && $("viewport")) {
     let lastVpW = 0, lastVpH = 0;
     new ResizeObserver(() => {

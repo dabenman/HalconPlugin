@@ -66,7 +66,9 @@ input,select,textarea { border:1px solid var(--line); background:var(--panel); b
 #scene[data-mode="pan"] { cursor:grab; }
 #scene:not([data-mode="pan"]) { cursor:crosshair; }
 #empty { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:12px; color:var(--muted); text-align:center; pointer-events:none; }
-#empty button { pointer-events:auto; }
+#empty button, #empty a { pointer-events:auto; }
+.empty-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+#emptyBrowserLink { max-width:90%; font-size:11px; word-break:break-all; }
 .image-status { flex-shrink:0; padding:3px 8px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:2px 8px; color:var(--muted); font-size:11px; border-top:1px solid var(--line); }
 #imageMeta { min-width:0; overflow-wrap:anywhere; }
 #pointer { white-space:nowrap; font-variant-numeric:tabular-nums; }

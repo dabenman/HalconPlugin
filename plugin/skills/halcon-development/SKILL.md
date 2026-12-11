@@ -92,8 +92,13 @@ source files are separate. An ROI answer, successful run, or preview is progress
   acknowledge briefly without rerunning or restating those results. A cancelled
   interaction leads back to discussion.
 - If the user reports a missing editor, inspect `halcon_get_connection` and reopen
-  the same interaction with `halcon_reopen_interaction`. For a failed image preview,
-  use the App's retry action and verify the task/image IDs.
+  the same interaction with `halcon_reopen_interaction`. If the host restricts
+  embedded MCP App widget callbacks to local stdio MCP servers (for example,
+  Claude Code Desktop displaying `"Couldn't run that from the widget here"`),
+  share the `browser_url` returned by `halcon_request_interaction` so the user
+  can complete the ROI in their local browser, then read `halcon_get_interaction`
+  when they return to Chat. For a failed image preview, use the App's retry action
+  and verify the task/image IDs.
 - Use a stable `requestId` for run/preparation retries, for example interaction ID + revision + script version. Identical retries return the same run, including after completion. Use a new ID for an intentional rerun or changed inputs; conflicting reuse is rejected.
 - Before generating source, check the task's saved `script_format` and the user's actual words. There is no default language. If unspecified, use the host's choice question when available or call `halcon_choose_script_format` for supported MCP elicitation. If it returns `ask_in_chat`, use the host's question tool if available, otherwise ask in plain Chat, and wait for the answer. An accepted native choice is saved. To record an explicit Chat choice, pass their exact words in `halcon_choose_script_format.userFormatStatement` or `halcon_save_script.userFormatStatement`. Reuse the saved choice until the user changes it.
 - Check `halcon_get_environment` before executing a requested engine. Read the relevant operator references, examples and [execution contract](references/execution.md).
