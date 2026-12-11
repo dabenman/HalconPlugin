@@ -1,5 +1,5 @@
-MVTec HALCON .NET and HScript Engine .NET © MVTec Software GmbH.
-See licenses/MVTec-eula.txt. Licensed HALCON native 26.11.1 is required separately.
+MVTec HALCON .NET, HALCON .NET XL and HScript Engine .NET © MVTec Software GmbH.
+See licenses/MVTec-eula.txt. Licensed HALCON native 26.11.1 (Standard / XL) is required separately.
 
 ModelContextProtocol and MCP Apps (Apache-2.0)
 https://github.com/modelcontextprotocol/csharp-sdk/blob/main/LICENSE
