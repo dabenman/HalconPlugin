@@ -99,6 +99,18 @@ To target only one platform (e.g., Codex only):
 curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
+#### Upgrade & Uninstall (`-Action install | upgrade | uninstall`)
+
+The same `install.ps1` script supports **Install**, **Upgrade**, and **Uninstall** across **Codex**, **Antigravity**, and **Claude Code** (default `-Platform auto`, or specify `-Platform codex|antigravity|claude|all`):
+
+```cmd
+:: Upgrade to the latest GitHub Release (preserves task & delivery data)
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Action upgrade
+
+:: Uninstall from all detected platforms (preserves task & delivery data; add -PurgeData to wipe local task data)
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Action uninstall
+```
+
 #### Option B: Via GitHub CLI (`gh`)
 
 ```powershell

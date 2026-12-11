@@ -1,22 +1,27 @@
 <#
 .SYNOPSIS
-    Zero-build one-command installer for HALCON Plugin (Codex / Antigravity / Claude Code).
-    Downloads the prebuilt win-x64 release ZIP (or uses a local -ZipPath) and installs without
-    requiring .NET SDK or compiling from source on the target machine.
+    Zero-build one-command installer / upgrader / uninstaller for HALCON Plugin
+    (OpenAI Codex / Antigravity / Claude Code).
 
 .EXAMPLE
-    # Auto-detect installed platforms (Codex / Antigravity / Claude Code) and install latest release:
-    pwsh -NoProfile -File install.ps1
+    # Install (auto-detects Codex, Antigravity, and Claude Code):
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
 
 .EXAMPLE
-    # Install only for Codex:
-    pwsh -NoProfile -File install.ps1 -Platform codex
+    # Upgrade existing installation(s) to the latest GitHub Release:
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Action upgrade
 
 .EXAMPLE
-    # Offline / air-gapped install from a local prebuilt ZIP:
-    pwsh -NoProfile -File install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
+    # Uninstall from all detected platforms (preserves task/delivery data unless -PurgeData is passed):
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Action uninstall
+
+.EXAMPLE
+    # Offline install for Codex only from a local prebuilt ZIP:
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Action install -Platform codex -ZipPath .\halcon-plugin-0.3.7-win-x64.zip
 #>
 param(
+    [ValidateSet('install', 'upgrade', 'uninstall')]
+    [string]$Action = 'install',
     [ValidateSet('auto', 'codex', 'antigravity', 'claude', 'all')]
     [string]$Platform = 'auto',
     [string]$Repo = 'dabenman/HalconPlugin',
@@ -24,6 +29,7 @@ param(
     [string]$ZipPath = '',
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'HalconPlugin\marketplace'),
     [string]$Codex = 'codex',
+    [switch]$PurgeData,
     [switch]$SkipChecks
 )
 
@@ -35,6 +41,12 @@ function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan 
 function Write-Ok([string]$msg)   { Write-Host "  [OK] $msg" -ForegroundColor Green }
 function Write-Warn([string]$msg) { Write-Host "  [WARN] $msg" -ForegroundColor Yellow }
 
+function Invoke-Quiet([scriptblock]$Cmd) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $Cmd 2>$null | Out-Null } catch { } finally { $ErrorActionPreference = $prev }
+}
+
 function Resolve-CodexExecutable([string]$Requested) {
     if (-not [string]::IsNullOrWhiteSpace($Requested) -and $Requested -ne 'codex') {
         if (Test-Path -LiteralPath $Requested) { return (Get-Item -LiteralPath $Requested).FullName }
@@ -44,7 +56,6 @@ function Resolve-CodexExecutable([string]$Requested) {
     }
     $inPath = Get-Command 'codex' -ErrorAction SilentlyContinue
     if ($inPath) { return $inPath.Source }
-    # Microsoft Store Codex Desktop (OpenAI.Codex)
     try {
         $pkg = Get-AppxPackage -Name 'OpenAI.Codex*' -ErrorAction SilentlyContinue |
             Sort-Object Version -Descending | Select-Object -First 1
@@ -53,7 +64,6 @@ function Resolve-CodexExecutable([string]$Requested) {
             if (Test-Path -LiteralPath $storeExe) { return $storeExe }
         }
     } catch { }
-    # Fallback scan of WindowsApps if Get-AppxPackage is unavailable
     $winApps = Join-Path $env:ProgramFiles 'WindowsApps'
     if (Test-Path -LiteralPath $winApps) {
         $candidate = Get-ChildItem -LiteralPath $winApps -Directory -Filter 'OpenAI.Codex_*' -ErrorAction SilentlyContinue |
@@ -64,7 +74,138 @@ function Resolve-CodexExecutable([string]$Requested) {
     return $null
 }
 
-# 1. Pre-flight environment checks (no compilation required, only runtime + HALCON 26.11.1)
+function Stop-HalconServerAt([string]$pathFragment) {
+    $normTarget = $pathFragment.Replace('/', '\')
+    Get-CimInstance Win32_Process -Filter "Name = 'dotnet.exe'" -ErrorAction SilentlyContinue | Where-Object {
+        $_.CommandLine -and $_.CommandLine.Replace('/', '\') -like "*$normTarget*" -and $_.CommandLine -like '*HalconPlugin.Server.dll*'
+    } | ForEach-Object {
+        Write-Host "  Stopping running HALCON MCP server PID $($_.ProcessId)..."
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Milliseconds 600
+}
+
+function Get-InstalledVersion([string]$ManifestPath) {
+    if (-not (Test-Path -LiteralPath $ManifestPath)) { return 'not installed' }
+    try {
+        $v = (Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json).version
+        if ($v) { return $v }
+    } catch { }
+    return 'unknown'
+}
+
+function Resolve-TargetPlatforms([string]$RequestedPlatform, [string]$ResolvedCodex) {
+    $list = @()
+    if ($RequestedPlatform -eq 'auto') {
+        $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+        if ($ResolvedCodex -or (Test-Path -LiteralPath (Join-Path $codexHome 'plugins\cache\halcon-local'))) { $list += 'codex' }
+        if (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.gemini\config')) { $list += 'antigravity' }
+        if ((Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.claude'))) { $list += 'claude' }
+        if ($list.Count -eq 0) {
+            throw "No supported host (Codex, Antigravity, or Claude Code) was auto-detected. Pass -Platform codex, -Platform antigravity, or -Platform claude explicitly."
+        }
+    } elseif ($RequestedPlatform -eq 'all') {
+        $list = @('codex', 'antigravity', 'claude')
+    } else {
+        $list = @($RequestedPlatform)
+    }
+    return $list
+}
+
+function Invoke-FileDownload([string]$Url, [string]$OutFile, [hashtable]$Headers = @{}) {
+    $lastErr = $null
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        try {
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
+            Invoke-WebRequest -Uri $Url -Headers $Headers -OutFile $OutFile -TimeoutSec 120 -UseBasicParsing
+            if ((Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
+        } catch {
+            $lastErr = $_
+            Write-Warn "Download attempt $attempt failed via Invoke-WebRequest: $($_.Exception.Message)"
+        }
+        $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
+        if ($curlCmd) {
+            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
+            $curlArgs = @('-fsSL', '--ssl-no-revoke', '--connect-timeout', '30', '--max-time', '180', '-o', $OutFile)
+            foreach ($k in $Headers.Keys) { $curlArgs += @('-H', "${k}: $($Headers[$k])") }
+            $curlArgs += $Url
+            & curl.exe @curlArgs
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
+        }
+        Start-Sleep -Seconds (2 * $attempt)
+    }
+    throw "Failed to download $Url after 3 attempts. Last error: $($lastErr.Exception.Message)"
+}
+
+$resolvedCodex = Resolve-CodexExecutable $Codex
+$targets = Resolve-TargetPlatforms $Platform $resolvedCodex
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
+$codexCache = Join-Path $codexHome 'plugins\cache\halcon-local'
+$marketRoot = [IO.Path]::GetFullPath($InstallRoot)
+$codexBundle = Join-Path $marketRoot 'halcon-plugin'
+$agyDir = Join-Path $env:USERPROFILE '.gemini\config\plugins\halcon-plugin'
+$claudeBundle = Join-Path $env:LOCALAPPDATA 'HalconPlugin\claude-plugin'
+$claudeSkillDst = Join-Path $env:USERPROFILE '.claude\skills\halcon-development'
+
+# ============================================================================
+# UNINSTALL ACTION
+# ============================================================================
+if ($Action -eq 'uninstall') {
+    Write-Step "Uninstalling HALCON Plugin from: $($targets -join ', ')"
+
+    if ($targets -contains 'codex') {
+        Write-Step "Removing HALCON Plugin from Codex..."
+        Stop-HalconServerAt $codexCache
+        Stop-HalconServerAt $codexBundle
+        if ($resolvedCodex) {
+            Invoke-Quiet { & $resolvedCodex plugin remove halcon-plugin@halcon-local }
+            Invoke-Quiet { & $resolvedCodex plugin marketplace remove halcon-local }
+        }
+        if (Test-Path -LiteralPath $codexCache) { Remove-Item -LiteralPath $codexCache -Recurse -Force }
+        if (Test-Path -LiteralPath $marketRoot) { Remove-Item -LiteralPath $marketRoot -Recurse -Force }
+        Write-Ok "Codex plugin removed. Reload plugins or restart Codex."
+    }
+
+    if ($targets -contains 'antigravity') {
+        Write-Step "Removing HALCON Plugin from Antigravity..."
+        Stop-HalconServerAt $agyDir
+        if (Test-Path -LiteralPath $agyDir) {
+            Remove-Item -LiteralPath $agyDir -Recurse -Force
+            Write-Ok "Removed $agyDir. Reload MCP servers in Antigravity."
+        } else {
+            Write-Ok "Antigravity plugin directory was not present."
+        }
+    }
+
+    if ($targets -contains 'claude') {
+        Write-Step "Removing HALCON Plugin from Claude Code..."
+        Stop-HalconServerAt $claudeBundle
+        $claudeCmd = Get-Command claude -ErrorAction SilentlyContinue
+        if ($claudeCmd) {
+            Invoke-Quiet { & claude mcp remove --scope user halcon }
+            if ($LASTEXITCODE -ne 0) { Invoke-Quiet { & claude mcp remove halcon } }
+        }
+        if (Test-Path -LiteralPath $claudeSkillDst) { Remove-Item -LiteralPath $claudeSkillDst -Recurse -Force }
+        if (Test-Path -LiteralPath $claudeBundle) { Remove-Item -LiteralPath $claudeBundle -Recurse -Force }
+        Write-Ok "Claude Code MCP server, binaries, and skill removed."
+    }
+
+    $dataRoot = if ($env:HALCON_PLUGIN_DATA) { $env:HALCON_PLUGIN_DATA } else { Join-Path $env:LOCALAPPDATA 'HalconPlugin' }
+    if ($PurgeData) {
+        if (Test-Path -LiteralPath $dataRoot) {
+            Remove-Item -LiteralPath $dataRoot -Recurse -Force
+            Write-Ok "Purged local task and delivery data at $dataRoot."
+        }
+    } else {
+        Write-Host "  Note: User task workspaces and delivered scripts in $dataRoot were preserved (pass -PurgeData to delete them)." -ForegroundColor Gray
+    }
+    Write-Host "`nHALCON Plugin uninstall finished." -ForegroundColor Green
+    return
+}
+
+# ============================================================================
+# INSTALL / UPGRADE ACTION
+# ============================================================================
 if (-not $SkipChecks) {
     Write-Step "Checking environment requirements (Windows x64, .NET 10 ASP.NET Core Runtime, HALCON 26.11.1)..."
     if (-not [Environment]::Is64BitOperatingSystem) {
@@ -97,35 +238,15 @@ if (-not $SkipChecks) {
     }
 }
 
-# 2. Obtain prebuilt ZIP (no source build needed)
+if ($Action -eq 'upgrade') {
+    Write-Step "Checking existing installed versions before upgrade..."
+    if ($targets -contains 'codex') { Write-Host "  Codex current version: $(Get-InstalledVersion (Join-Path $codexBundle 'plugin.json'))" }
+    if ($targets -contains 'antigravity') { Write-Host "  Antigravity current version: $(Get-InstalledVersion (Join-Path $agyDir 'plugin.json'))" }
+    if ($targets -contains 'claude') { Write-Host "  Claude Code current version: $(Get-InstalledVersion (Join-Path $claudeBundle 'plugin.json'))" }
+}
+
 $tempDir = Join-Path ([IO.Path]::GetTempPath()) ("halcon-plugin-install-" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
-
-function Invoke-FileDownload([string]$Url, [string]$OutFile, [hashtable]$Headers = @{}) {
-    $lastErr = $null
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-        try {
-            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
-            Invoke-WebRequest -Uri $Url -Headers $Headers -OutFile $OutFile -TimeoutSec 120 -UseBasicParsing
-            if ((Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
-        } catch {
-            $lastErr = $_
-            Write-Warn "Download attempt $attempt failed via Invoke-WebRequest: $($_.Exception.Message)"
-        }
-        # Fallback to Windows curl.exe with --ssl-no-revoke (handles corporate CRL/proxy CRYPT_E_REVOCATION_OFFLINE)
-        $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
-        if ($curlCmd) {
-            if (Test-Path -LiteralPath $OutFile) { Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue }
-            $curlArgs = @('-fsSL', '--ssl-no-revoke', '--connect-timeout', '30', '--max-time', '180', '-o', $OutFile)
-            foreach ($k in $Headers.Keys) { $curlArgs += @('-H', "${k}: $($Headers[$k])") }
-            $curlArgs += $Url
-            & curl.exe @curlArgs
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $OutFile) -and (Get-Item -LiteralPath $OutFile).Length -gt 0) { return }
-        }
-        Start-Sleep -Seconds (2 * $attempt)
-    }
-    throw "Failed to download $Url after 3 attempts. Last error: $($lastErr.Exception.Message)"
-}
 
 try {
     if ([string]::IsNullOrWhiteSpace($ZipPath)) {
@@ -157,7 +278,6 @@ try {
             if (-not $asset) { throw "Release $($release.tag_name) does not contain a halcon-plugin-*-win-x64.zip asset." }
             $targetZip = Join-Path $tempDir $asset.name
             if ($env:GITHUB_TOKEN) {
-                # Private GitHub Release assets require the Asset API URL with Accept: application/octet-stream
                 $dlHeaders = @{
                     'User-Agent'    = 'halcon-plugin-installer'
                     'Authorization' = "Bearer $($env:GITHUB_TOKEN)"
@@ -179,7 +299,6 @@ try {
         Write-Ok "Using local package: $ZipPath"
     }
 
-    # Verify ZIP integrity before extracting (catches truncated downloads cleanly)
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     try {
         $z = [IO.Compression.ZipFile]::OpenRead($ZipPath)
@@ -190,70 +309,41 @@ try {
         throw "Downloaded ZIP appears incomplete or corrupted ($ZipPath): $($_.Exception.Message)"
     }
 
-    # 3. Extract prebuilt bundle to staging directory (compatible with both PowerShell 5.1 and 7)
     $stageRoot = Join-Path $tempDir 'extracted'
     if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
     [IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $stageRoot)
     $bundleSource = Join-Path $stageRoot 'halcon-plugin'
     if (-not (Test-Path -LiteralPath (Join-Path $bundleSource 'plugin.json'))) {
-        if (Test-Path -LiteralPath (Join-Path $stageRoot 'plugin.json')) {
-            $bundleSource = $stageRoot
-        } else {
-            throw "Invalid package structure: plugin.json not found inside $ZipPath."
-        }
+        if (Test-Path -LiteralPath (Join-Path $stageRoot 'plugin.json')) { $bundleSource = $stageRoot }
+        else { throw "Invalid package structure: plugin.json not found inside $ZipPath." }
     }
     $manifest = Get-Content -LiteralPath (Join-Path $bundleSource 'plugin.json') -Raw | ConvertFrom-Json
     Write-Ok "Package version $($manifest.version) extracted."
+    Write-Step "Action: $Action | Target platform(s): $($targets -join ', ')"
 
-    # 4. Detect target platforms
-    $resolvedCodex = Resolve-CodexExecutable $Codex
-    $targets = @()
-    if ($Platform -eq 'auto') {
-        if ($resolvedCodex) { $targets += 'codex' }
-        if (Test-Path (Join-Path $env:USERPROFILE '.gemini\config')) { $targets += 'antigravity' }
-        if ((Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:USERPROFILE '.claude'))) { $targets += 'claude' }
-        if ($targets.Count -eq 0) {
-            throw "No supported host (Codex, Antigravity, or Claude Code) was auto-detected. Pass -Platform codex, -Platform antigravity, or -Platform claude explicitly."
-        }
-    } elseif ($Platform -eq 'all') {
-        $targets = @('codex', 'antigravity', 'claude')
-    } else {
-        $targets = @($Platform)
-    }
-    Write-Step "Target platform(s): $($targets -join ', ')"
+    $utf8NoBom = New-Object Text.UTF8Encoding($false)
 
-    function Stop-HalconServerAt([string]$pathFragment) {
-        $normTarget = $pathFragment.Replace('/', '\')
-        Get-CimInstance Win32_Process -Filter "Name = 'dotnet.exe'" -ErrorAction SilentlyContinue | Where-Object {
-            $_.CommandLine -and $_.CommandLine.Replace('/', '\') -like "*$normTarget*" -and $_.CommandLine -like '*HalconPlugin.Server.dll*'
-        } | ForEach-Object {
-            Write-Host "  Stopping running HALCON MCP server PID $($_.ProcessId)..."
-            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
-        }
-        Start-Sleep -Milliseconds 600
-    }
-
-    # 5A. Install for Codex (prebuilt local marketplace + codex plugin add)
+    # Codex
     if ($targets -contains 'codex') {
-        Write-Step "Installing HALCON Plugin for Codex..."
+        $verb = if ($Action -eq 'upgrade') { 'Upgrading' } else { 'Installing' }
+        Write-Step "$verb HALCON Plugin for Codex..."
         if (-not $resolvedCodex) {
             throw "Codex CLI / Desktop ('codex.exe') not found in PATH or WindowsApps. Pass -Codex <path-to-codex.exe>."
         }
         Write-Ok "Using Codex executable: $resolvedCodex"
-        $marketRoot = [IO.Path]::GetFullPath($InstallRoot)
-        $codexBundle = Join-Path $marketRoot 'halcon-plugin'
+        Stop-HalconServerAt $codexCache
         Stop-HalconServerAt $codexBundle
         New-Item -ItemType Directory -Force -Path $marketRoot | Out-Null
         if (Test-Path -LiteralPath $codexBundle) { Remove-Item -LiteralPath $codexBundle -Recurse -Force }
         Copy-Item -LiteralPath $bundleSource -Destination $codexBundle -Recurse -Force
         & (Join-Path $codexBundle 'install.ps1') -Codex $resolvedCodex
-        Write-Ok "Codex installation complete. Reload the HALCON plugin connection in Codex."
+        Write-Ok "Codex $Action complete (v$($manifest.version)). Reload the HALCON plugin connection in Codex."
     }
 
-    # 5B. Install for Antigravity (~/.gemini/config/plugins/halcon-plugin)
+    # Antigravity
     if ($targets -contains 'antigravity') {
-        Write-Step "Installing HALCON Plugin for Antigravity..."
-        $agyDir = Join-Path $env:USERPROFILE '.gemini\config\plugins\halcon-plugin'
+        $verb = if ($Action -eq 'upgrade') { 'Upgrading' } else { 'Installing' }
+        Write-Step "$verb HALCON Plugin for Antigravity..."
         Stop-HalconServerAt $agyDir
         New-Item -ItemType Directory -Force -Path $agyDir | Out-Null
         foreach ($dir in @('server', 'skills', 'schemas', 'licenses')) {
@@ -262,11 +352,10 @@ try {
             if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
             if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination $d -Recurse -Force }
         }
-        foreach ($file in @('THIRD-PARTY-NOTICES', 'version-lock.json')) {
+        foreach ($file in @('THIRD-PARTY-NOTICES', 'version-lock.json', 'LICENSE', 'NOTICE')) {
             $s = Join-Path $bundleSource $file
             if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination (Join-Path $agyDir $file) -Force }
         }
-        $utf8NoBom = New-Object Text.UTF8Encoding($false)
         $agyManifest = @{
             name        = 'halcon-plugin'
             version     = $manifest.version
@@ -285,35 +374,35 @@ try {
             }
         } | ConvertTo-Json -Depth 5
         [IO.File]::WriteAllText((Join-Path $agyDir 'mcp_config.json'), $agyMcp, $utf8NoBom)
-        Write-Ok "Antigravity installation complete at $agyDir. Reload MCP servers in Antigravity."
+        Write-Ok "Antigravity $Action complete (v$($manifest.version)) at $agyDir. Reload MCP servers in Antigravity."
     }
 
-    # 5C. Install for Claude Code (~/.claude/plugins/halcon-plugin + skill + MCP)
+    # Claude Code
     if ($targets -contains 'claude') {
-        Write-Step "Installing HALCON Plugin for Claude Code..."
-        $claudeBundle = Join-Path $env:LOCALAPPDATA 'HalconPlugin\claude-plugin'
+        $verb = if ($Action -eq 'upgrade') { 'Upgrading' } else { 'Installing' }
+        Write-Step "$verb HALCON Plugin for Claude Code..."
         Stop-HalconServerAt $claudeBundle
         if (Test-Path -LiteralPath $claudeBundle) { Remove-Item -LiteralPath $claudeBundle -Recurse -Force }
         Copy-Item -LiteralPath $bundleSource -Destination $claudeBundle -Recurse -Force
-        $claudeSkillDst = Join-Path $env:USERPROFILE '.claude\skills\halcon-development'
         New-Item -ItemType Directory -Force -Path (Split-Path $claudeSkillDst -Parent) | Out-Null
         if (Test-Path -LiteralPath $claudeSkillDst) { Remove-Item -LiteralPath $claudeSkillDst -Recurse -Force }
-        Copy-Item -LiteralPath (Join-Path $claudeBundle 'skills\halcon-development') -Destination $claudeSkillDst -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $bundleSource 'skills\halcon-development') -Destination $claudeSkillDst -Recurse -Force
         $serverDll = Join-Path $claudeBundle 'server\win-x64\HalconPlugin.Server.dll'
         $claudeCmd = Get-Command claude -ErrorAction SilentlyContinue
         if ($claudeCmd) {
-            & claude mcp remove halcon 2>$null | Out-Null
+            Invoke-Quiet { & claude mcp remove --scope user halcon }
+            if ($LASTEXITCODE -ne 0) { Invoke-Quiet { & claude mcp remove halcon } }
             & claude mcp add --scope user halcon -- dotnet $serverDll
             if ($LASTEXITCODE -ne 0) { Write-Warn "claude mcp add returned exit code $LASTEXITCODE; verify with 'claude mcp list'." }
-            else { Write-Ok "Registered 'halcon' MCP server and skill for Claude Code." }
+            else { Write-Ok "Registered 'halcon' MCP server and skill for Claude Code (v$($manifest.version))." }
         } else {
             Write-Warn "Claude CLI not found in PATH. Copied binaries to $claudeBundle and skill to $claudeSkillDst; register MCP manually: claude mcp add --scope user halcon -- dotnet `"$serverDll`""
         }
     }
 
     Write-Host ""
-    Write-Host "HALCON Plugin $($manifest.version) installation finished!" -ForegroundColor Green
-    Write-Host "Next step: Open a new chat and ask: '幫我檢查本機 HALCON 環境' (runs halcon_get_environment)." -ForegroundColor Gray
+    Write-Host "HALCON Plugin $($manifest.version) $Action finished!" -ForegroundColor Green
+    Write-Host "Next step: Open a new chat and ask: 'Check my local HALCON environment' (runs halcon_get_environment)." -ForegroundColor Gray
 } finally {
     if (Test-Path -LiteralPath $tempDir) {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue

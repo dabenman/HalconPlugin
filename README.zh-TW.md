@@ -97,6 +97,18 @@ curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases
 curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
+#### 升級與移除（`-Action install | upgrade | uninstall`）
+
+同一支 `install.ps1` 支援 **安裝、升級、移除** 三種動作，適用 **Codex / Antigravity / Claude Code**（預設 `-Platform auto`，也可指定 `-Platform codex|antigravity|claude|all`）：
+
+```cmd
+:: 升級至最新 GitHub Release（保留歷史任務與交付檔案）
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Action upgrade
+
+:: 移除插件（預設保留歷史任務與交付檔案；若要一併清空請加上 -PurgeData）
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Action uninstall
+```
+
 #### 方式 B：透過 GitHub CLI (`gh`)
 
 ```powershell

@@ -97,6 +97,18 @@ Windows 標準の PowerShell 5.1 と PowerShell 7 の両方で動作し、`.NET 
 curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
+#### アップグレードおよびアンインストール（`-Action install | upgrade | uninstall`）
+
+同じ `install.ps1` で **インストール・アップグレード・アンインストール** の 3 モードに対応しています（`-Platform auto|codex|antigravity|claude|all` 指定可）：
+
+```cmd
+:: 最新 GitHub Release へアップグレード（タスク・納品データは保持）
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Action upgrade
+
+:: アンインストール（タスク・納品データは保持、完全削除する場合は -PurgeData を追加）
+curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Action uninstall
+```
+
 #### 方法 B：GitHub CLI (`gh`) を使用
 
 ```powershell
