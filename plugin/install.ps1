@@ -12,9 +12,17 @@ $cacheRoot = [IO.Path]::GetFullPath((Join-Path $codexDirectory 'plugins/cache/ha
 $installed = Join-Path $cacheRoot $manifest.version
 $sourceFiles = @(Get-ChildItem -LiteralPath $pluginRoot -File -Recurse -Force)
 
+function Get-RelativePathCompat([string]$BaseDir, [string]$FullPath) {
+    $prefix = $BaseDir.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    if ($FullPath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        return $FullPath.Substring($prefix.Length)
+    }
+    return [Uri]::UnescapeDataString(([Uri]$prefix).MakeRelativeUri([Uri]$FullPath).ToString()).Replace('/', [IO.Path]::DirectorySeparatorChar)
+}
+
 function Test-InstalledFiles {
     foreach ($file in $sourceFiles) {
-        $relative = [IO.Path]::GetRelativePath($pluginRoot, $file.FullName)
+        $relative = Get-RelativePathCompat $pluginRoot $file.FullName
         $target = Join-Path $installed $relative
         if (-not [IO.File]::Exists($target)) { return $false }
         if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $target).Hash) { return $false }
@@ -58,8 +66,9 @@ function Stop-CacheServers {
 
 $configDir = Join-Path $marketRoot '.agents/plugins'
 New-Item -ItemType Directory -Force -Path $configDir | Out-Null
-'{"name":"halcon-local","plugins":[{"name":"halcon-plugin","source":{"source":"local","path":"./halcon-plugin"}}]}' |
-    Set-Content -LiteralPath (Join-Path $configDir 'marketplace.json') -Encoding utf8
+[IO.File]::WriteAllText((Join-Path $configDir 'marketplace.json'),
+    '{"name":"halcon-local","plugins":[{"name":"halcon-plugin","source":{"source":"local","path":"./halcon-plugin"}}]}',
+    (New-Object Text.UTF8Encoding($false)))
 & $Codex plugin marketplace add $marketRoot
 if ($LASTEXITCODE -ne 0) { throw 'Marketplace registration failed.' }
 if (Test-InstalledFiles) {

@@ -29,6 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
 function Write-Step([string]$msg) { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Write-Ok([string]$msg)   { Write-Host "  [OK] $msg" -ForegroundColor Green }
@@ -264,6 +265,7 @@ try {
             $s = Join-Path $bundleSource $file
             if (Test-Path -LiteralPath $s) { Copy-Item -LiteralPath $s -Destination (Join-Path $agyDir $file) -Force }
         }
+        $utf8NoBom = New-Object Text.UTF8Encoding($false)
         $agyManifest = @{
             name        = 'halcon-plugin'
             version     = $manifest.version
@@ -271,7 +273,7 @@ try {
             mcpServers  = './mcp_config.json'
             skills      = './skills'
         } | ConvertTo-Json -Depth 4
-        Set-Content -LiteralPath (Join-Path $agyDir 'plugin.json') -Value $agyManifest -Encoding utf8
+        [IO.File]::WriteAllText((Join-Path $agyDir 'plugin.json'), $agyManifest, $utf8NoBom)
 
         $agyMcp = @{
             mcpServers = @{
@@ -281,7 +283,7 @@ try {
                 }
             }
         } | ConvertTo-Json -Depth 5
-        Set-Content -LiteralPath (Join-Path $agyDir 'mcp_config.json') -Value $agyMcp -Encoding utf8
+        [IO.File]::WriteAllText((Join-Path $agyDir 'mcp_config.json'), $agyMcp, $utf8NoBom)
         Write-Ok "Antigravity installation complete at $agyDir. Reload MCP servers in Antigravity."
     }
 

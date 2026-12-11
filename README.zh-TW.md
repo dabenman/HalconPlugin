@@ -77,46 +77,51 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 ### 3.2 一鍵免編譯安裝（支援 Codex / Antigravity / Claude Code）
 
-#### 方式 A：一般 PowerShell 真正一行安裝（最推薦：免 `gh`、免登入、自動偵測 Store 版 Codex Desktop）
+#### 方式 A：CMD 或 PowerShell 一行安裝（最推薦：免 `gh`、免登入、免 PowerShell 7、自動偵測 Store 版 Codex Desktop）
 
-打開一個**一般的 Windows PowerShell**（或 PowerShell 7）視窗，貼上這一行執行：
-
-```powershell
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
+**命令提示字元（`cmd.exe`）**：
+```cmd
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
 ```
 
-腳本會自動檢查 `.NET 10 ASP.NET Core Runtime` 與 `HALCON 26.11.1`、下載預編譯 `win-x64` Release ZIP、自動偵測 **Codex CLI／Microsoft Store 版 Codex Desktop**、**Antigravity** 與 **Claude Code**，全程免編譯完成安裝。
+**PowerShell**：
+```powershell
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
+```
+
+腳本完整相容 Windows 內建 PowerShell 5.1 與 PowerShell 7，會自動檢查 `.NET 10 ASP.NET Core Runtime` 與 `HALCON 26.11.1`、下載預編譯 `win-x64` Release ZIP、自動偵測 **Codex CLI／Microsoft Store 版 Codex Desktop**、**Antigravity** 與 **Claude Code**，全程免編譯一次裝到位。
 
 若只想安裝到單一平台（例如只裝到 Codex）：
 
-```powershell
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1" -Platform codex
+```cmd
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
 #### 方式 B：透過 GitHub CLI (`gh`)
 
 ```powershell
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1"
+gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
 ```
 
 #### 方式 C：離線／廠區內網電腦安裝
 
 從 GitHub Releases 下載 `install.ps1` 與 `halcon-plugin-0.3.7-win-x64.zip` 複製到目標電腦後執行：
 
-```powershell
-pwsh -NoProfile -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
 ```
 
-#### 方式 D：交給本地 Agent 自動安裝（複製 Prompt 即可）
+#### 方式 D：交給本地 Agent 一次裝到位（複製 Prompt 即可）
 
-> **Codex Desktop 注意事項**：Codex 對話內的終端跑在沙盒中，無法直接寫入 `%USERPROFILE%\.codex`。若使用 Codex Desktop，請直接用上方的**方式 A（一般 PowerShell 一行指令）**；使用 Antigravity / Claude Code 或想先讓 Agent 幫你檢查環境時，可貼上以下 Prompt：
+直接貼給 **Antigravity**、**Claude Code** 或 **Codex**（若在 Codex Desktop 跳出請求沙盒外執行權限，按允許即可一次裝完）：
 
 ```text
-請幫我免編譯安裝 HALCON Plugin（GitHub 倉庫：dabenman/HalconPlugin）：
-1. 先檢查本機是否為 Windows x64、是否已安裝 .NET 10 ASP.NET Core Runtime (x64)，以及 HALCON 26.11.1（確認 bin\x64-win64\halcon.dll 與 halconxl.dll 存在；若有缺少請直接告訴我缺哪一項與下載方式）。
-2. 不要 git clone，也不要在本機編譯原始碼；請直接從 dabenman/HalconPlugin 最新 GitHub Release 下載 install.ps1（優先用 gh release download，若沒有 gh 則從 https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 下載）。
-3. 執行該 install.ps1（若系統沒有 pwsh 請改用 powershell -ExecutionPolicy Bypass），依我目前使用的平台自動安裝預編譯好的 win-x64 套件（不要覆蓋我其他既有插件）。
-4. 安裝完成後回報安裝路徑、版本號，以及接下來是否需要重新載入插件或開新對話驗證 halcon_get_environment。
+請幫我免編譯一次裝到位安裝 HALCON Plugin（GitHub 倉庫：dabenman/HalconPlugin，不要 git clone，也不要在本機編譯）：
+1. 請直接執行以下指令（若目前沙盒限制無法寫入 ~/.codex 或 ~/.gemini，請立刻向我申請沙盒外／提權執行權限）：
+   curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
+2. 腳本會自動檢查 .NET 10 ASP.NET Core Runtime (x64) 與 HALCON 26.11.1、下載預編譯 win-x64 ZIP，並自動偵測 Codex（含 Store 版 Codex Desktop）、Antigravity 與 Claude Code。
+3. 若主機政策完全禁止寫入家目錄，請明確告知並把上面這一行 cmd 指令原封不動給我手動貼上執行。
+4. 完成後回報安裝路徑、版本號，以及重新載入插件／開新對話驗證 halcon_get_environment 的步驟。
 ```
 
 安裝完成後，請**重新載入 Codex／Antigravity 的插件連線**（或重啟軟體），並開一個**新的對話**讓工具生效。

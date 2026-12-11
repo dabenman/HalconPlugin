@@ -77,46 +77,51 @@ Test-Path (Join-Path $halconRoot 'bin\x64-win64\halconxl.dll')
 
 ### 3.2 ワンコマンド・ビルド不要インストール（Codex / Antigravity / Claude Code）
 
-#### 方法 A：通常の PowerShell で 1 行インストール（推奨・`gh` 不要・Store 版 Codex Desktop 自動検出）
+#### 方法 A：CMD または PowerShell で 1 行インストール（推奨・`gh` 不要・PowerShell 7 不要・Store 版 Codex Desktop 自動検出）
 
-**通常の Windows PowerShell**（または PowerShell 7）を開いて次の 1 行を実行します：
-
-```powershell
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
+**コマンド プロンプト（`cmd.exe`）**：
+```cmd
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
 ```
 
-`.NET 10 ASP.NET Core Runtime` と `HALCON 26.11.1` を自動チェックし、ビルド済み `win-x64` ZIP を取得して **Codex CLI／Microsoft Store 版 Codex Desktop**・**Antigravity**・**Claude Code** を自動検出・導入します。
+**PowerShell**：
+```powershell
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
+```
+
+Windows 標準の PowerShell 5.1 と PowerShell 7 の両方で動作し、`.NET 10 ASP.NET Core Runtime` と `HALCON 26.11.1` を自動チェック、ビルド済み `win-x64` ZIP を取得して **Codex CLI／Microsoft Store 版 Codex Desktop**・**Antigravity**・**Claude Code** を自動検出・導入します。
 
 単一プラットフォームのみ指定する場合（例：Codex のみ）：
 
-```powershell
-curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "$env:TEMP\install-halcon.ps1"; powershell -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1" -Platform codex
+```cmd
+curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1" -Platform codex
 ```
 
 #### 方法 B：GitHub CLI (`gh`) を使用
 
 ```powershell
-gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; pwsh -NoProfile -File "$env:TEMP\install-halcon.ps1"
+gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\install-halcon.ps1" --clobber; powershell -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\install-halcon.ps1"
 ```
 
 #### 方法 C：オフライン／工場内ネットワーク PC
 
 GitHub Releases から `install.ps1` と `halcon-plugin-0.3.7-win-x64.zip` を対象 PC にコピーして実行します：
 
-```powershell
-pwsh -NoProfile -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
 ```
 
 #### 方法 D：ローカル AI エージェントに任せる（プロンプトを貼り付け）
 
-> **Codex Desktop での注意**：Codex チャット内のシェルはサンドボックスで動作し、`%USERPROFILE%\.codex` への書き込みが制限されます。Codex Desktop では通常の PowerShell で**方法 A** を実行してください。Antigravity / Claude Code や事前チェックには以下を使用できます：
+**Antigravity**、**Claude Code**、または **Codex** に貼り付けてください（Codex Desktop でサンドボックス外実行の確認が出た場合は許可してください）：
 
 ```text
-HALCON Plugin（GitHub リポジトリ: dabenman/HalconPlugin）をビルド不要のリリース版からインストールしてください：
-1. この PC が Windows x64 であること、.NET 10 ASP.NET Core Runtime (x64) と HALCON 26.11.1（bin\x64-win64\halcon.dll および halconxl.dll）が導入済みか確認し、不足があれば不足項目と入手方法を教えてください。
-2. git clone やソースからのビルドは行わず、dabenman/HalconPlugin の最新 GitHub Release から install.ps1 をダウンロードしてください（`gh release download` を優先し、利用不可の場合は https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 を使用）。
-3. install.ps1 を実行し（`pwsh` が無い場合は `powershell -ExecutionPolicy Bypass` を使用）、現在使用中のプラットフォーム向けにビルド済み win-x64 パッケージをインストールしてください（他の既存プラグインは上書きしないこと）。
-4. 完了後、インストール先パス・バージョン、および `halcon_get_environment` で動作確認するための再読み込み手順を報告してください。
+HALCON Plugin（GitHub リポジトリ: dabenman/HalconPlugin）をビルド不要で一括インストールしてください（git clone やソースビルドは行わないこと）：
+1. 次のコマンドを実行してください（サンドボックス制限で ~/.codex や ~/.gemini に書き込めない場合は、サンドボックス外／昇格実行の許可を求めてください）：
+   curl.exe -fsSL --ssl-no-revoke https://raw.githubusercontent.com/dabenman/HalconPlugin/main/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
+2. スクリプトが .NET 10 ASP.NET Core Runtime (x64) と HALCON 26.11.1 を確認し、ビルド済み win-x64 ZIP を取得して Codex（Store 版含む）・Antigravity・Claude Code を自動導入します。
+3. ホスト方針で書き込みが完全に禁止されている場合は、その旨を伝えて上記 1 行の cmd コマンドをそのまま提示してください。
+4. 完了後、バージョン・インストール先・再読み込みと `halcon_get_environment` の確認手順を報告してください。
 ```
 
 インストール完了後、**プラグイン接続を再読み込み（またはアプリ再起動）**し、**新しいチャット**を開いてください。
