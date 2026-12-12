@@ -168,7 +168,7 @@ Load clip.png and run a parameterized HDevelop script that segments dark objects
 
 ```text
 Call halcon_import_script to import this existing script:
-C:\Users\Jason-9800X3D\AppData\Roaming\MVTec\HALCON-26.11-Progress-Steady\examples\hdevelop\Applications\Completeness-Check\ball.hdev
+%APPDATA%\MVTec\HALCON-26.11-Progress-Steady\examples\hdevelop\Applications\Completeness-Check\ball.hdev
 Report its line count, detected dependencies, and any missing files.
 
 Next, create a multi-step HDevelop script on clip.png (threshold -> connection -> select_shape) and call halcon_inspect_steps to capture intermediate iconic object counts and overlay previews for each stage.
@@ -217,6 +217,9 @@ Next, create a multi-step HDevelop script on clip.png (threshold -> connection -
 ### 4.1 Remote Industrial PC Worker (`serve` Mode)
 
 Run HALCON execution on a licensed remote IPC / GPU workstation while developing from an unlicensed laptop:
+
+> [!IMPORTANT]
+> When exposing `HalconPlugin.Worker.exe serve` beyond `127.0.0.1` (e.g., `--listen http://0.0.0.0:5876/`), always set a strong `--token` and restrict access to a trusted private LAN, VPN, or SSH tunnel (`ssh -L 5876:127.0.0.1:5876 ipc`). Never expose the worker port directly to untrusted public networks.
 
 1. **On the licensed remote IPC**:
    ```powershell

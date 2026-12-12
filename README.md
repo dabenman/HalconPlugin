@@ -23,7 +23,7 @@ Chat-led **MVTec HALCON 26.11** algorithm development, interactive ROI & detecti
 | **OK/NG Batch Evaluation & Parameter Sweep** | `halcon_run_batch` computes Confusion Matrix (`TP/TN/FP/FN`, overkill/escape rate) & P95 latency; `halcon_sweep_parameters` finds Pareto-optimal & plateau-robust parameters (`robust_neighbors`). |
 | **Cycle-Time Profiler & Existing `.hdev` Debug** | `halcon_profile_script` reports per-statement timing, peak memory & takt-budget pass/fail; `halcon_import_script` + `halcon_inspect_steps` import customer `.hdev` files and capture intermediate step overlays/counts. |
 | **3D Height Maps, Handoff Packs & DL Export** | `halcon_render_colormap` (`Turbo` / `Jet` + `3D / Z-Map` UI bar), `halcon_generate_report` (HTML/MD), `halcon_export_integration` (`.hdvp` + C# `.NET 10` ZIP), `halcon_export_dl_dataset` (native `.hdict`), plus Remote IPC Worker (`serve`) & Streamable HTTP MCP (`--http`). |
-| **Local Official Knowledge Search** | Searches your locally installed HALCON 26.11 operator docs and official examples (`halcon_search_knowledge`, `halcon_read_knowledge`, `halcon_find_image`). |
+| **Local Official Knowledge Search** | Searches local HALCON 26.11 operator docs, Solution Guide PDFs, and examples (`halcon_search_knowledge`, `halcon_get_operator_reference`, `halcon_search_in_document`, `halcon_find_related_operators`, `halcon_get_operator_references`, `halcon_search_solution_guide`, `halcon_find_image`), plus sessionless health/diagnostics (`halcon_ping`, `halcon_get_server_status`). |
 | **Standalone Portable Delivery** | Delivers native `.hdev` / `.hscript`, pretty-printed `parameters.json`, original inputs, relative pointer tuples, confirmed selections, and `project-files.zip`. Extract and run directly in HALCON with that folder as the working directory. |
 
 ---
@@ -60,10 +60,11 @@ Chat-led **MVTec HALCON 26.11** algorithm development, interactive ROI & detecti
 - **1. Independence & Trademark Notice**: `MVTec`, `HALCON`, `HDevelop`, and `HScript` are trademarks or registered trademarks of MVTec Software GmbH. This repository is an **independently developed personal tool by Dabenman** and is not an official product of MVTec Software GmbH (nor warranted or endorsed by MVTec unless separately agreed in writing).
 - **2. MVTec HALCON Native Runtime & EULA Boundary**: The Apache-2.0 license applies solely to the original source code of this project. Prebuilt release bundles include MVTec's official .NET assemblies (`MVTec.HalconDotNet`, `MVTec.HalconDotNetXL`, `MVTec.HScriptEngineDotNet` `26111.0.0`), which remain governed by the **MVTec EULA** (`licenses/MVTec-eula.txt`). Native HALCON 26.11.1 libraries (`halcon.dll`, `halconxl.dll`) and a valid HALCON license are **not** included and must be legally obtained separately.
 - **3. Independent Authorship & Open-Source Dependencies**: Maintained as an independent personal development tool by **Dabenman** (provided "AS IS" without warranty under Apache-2.0). Open-source dependencies remain under their respective licenses (see [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)):
-  - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
+  - `ModelContextProtocol` / `ModelContextProtocol.AspNetCore` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
   - `Microsoft.Data.Sqlite` — MIT
   - `SQLitePCLRaw` — Apache-2.0
   - `SQLite` — Public Domain
+  - `PdfPig` — Apache-2.0
 
 ---
 
@@ -127,10 +128,10 @@ gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\inst
 
 #### Option C: Offline / Air-Gapped Machine
 
-Download `install.ps1` and `halcon-plugin-0.3.7-win-x64.zip` from GitHub Releases, copy them to the target PC, and run:
+Download `install.ps1` and `halcon-plugin-0.4.0-win-x64.zip` from GitHub Releases, copy them to the target PC, and run:
 
 ```cmd
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.4.0-win-x64.zip -Platform codex
 ```
 
 #### Option D: Let Your Local AI Agent Install It (Copy-Paste Prompt)
@@ -173,10 +174,13 @@ Open a new chat and ask:
 2. **Check registered UI modes**:
    > List all available HALCON interactive UI modes.
    - Calls `halcon_list_ui_modes` and returns all 9 modes: `single`, `filmstrip`, `split`, `pairs`, `stack`, `review`, `profile`, `mask`, `metrology`.
-3. **Check MCP App connection**:
+3. **Check MCP App connection & server health**:
+   - Call `halcon_ping` or `halcon_get_server_status` (no `sessionId` required) to check server PID, uptime, HALCON runtime status, knowledge index status, and diagnostic log path.
    - Call `halcon_get_connection` to inspect the active MCP client and embedded MCP App handshake.
 
 ### 4.2 Common Troubleshooting
+
+When reporting connectivity or runtime issues, please attach `%LOCALAPPDATA%\HalconPlugin\logs\server.log` (path also returned by `halcon_get_server_status`).
 
 | Error / Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -249,6 +253,6 @@ pwsh -NoProfile -File scripts/Release-Gate.ps1 -FullStress
 pwsh -NoProfile -File scripts/Package.ps1
 ```
 
-- Release archive: `dist/halcon-plugin-0.3.7-win-x64.zip`
+- Release archive: `dist/halcon-plugin-0.4.0-win-x64.zip`
 - Local marketplace folder: `dist/marketplace`
-- Legacy notes & acceptance evidence: [plugin/README.zh-TW.md](plugin/README.zh-TW.md), [docs/ACCEPTANCE-v0.3.1.zh-TW.md](docs/ACCEPTANCE-v0.3.1.zh-TW.md)
+- Release notes & changelog: [CHANGELOG.md](CHANGELOG.md), [plugin/README.zh-TW.md](plugin/README.zh-TW.md), [docs/archive/](docs/archive)

@@ -23,7 +23,7 @@
 | **OK/NG バッチ評価＆パラメータ掃引** | `halcon_run_batch` で混同行列（過検出／見逃し率）と P95 レイテンシを算出し、`halcon_sweep_parameters` で Pareto 最適かつ安定したプラトー領域（`robust_neighbors`）を探索。 |
 | **処理時間プロファイラ＆既存 `.hdev` デバッグ** | `halcon_profile_script` でステートメント単位の処理時間・メモリ・タクト判定を可視化；`halcon_import_script` + `halcon_inspect_steps` で顧客の既存 `.hdev` を取り込み中間変数の結果を表示。 |
 | **3D 高さマップ、納品パック＆DL 出力** | `halcon_render_colormap`（`Turbo` / `Jet`＋`3D / Z-Map` バー）、`halcon_generate_report`（HTML/MD 検収レポート）、`halcon_export_integration`（`.hdvp` + C# `.NET 10` 連携 ZIP）、`halcon_export_dl_dataset`（`.hdict` 出力）、リモート IPC Worker（`serve`）＆ Streamable HTTP MCP（`--http`）対応。 |
-| **ローカル公式ドキュメント検索** | ローカルの HALCON 26.11 オペレータリファレンスおよび公式サンプルを直接検索（`halcon_search_knowledge` / `halcon_read_knowledge` / `halcon_find_image`）。 |
+| **ローカル公式ドキュメント検索** | ローカルの HALCON 26.11 オペレータ解説、Solution Guide PDF、公式サンプルを検索（`halcon_search_knowledge` / `halcon_get_operator_reference` / `halcon_search_in_document` / `halcon_find_related_operators` / `halcon_get_operator_references` / `halcon_search_solution_guide` / `halcon_find_image`）、およびヘルスチェック（`halcon_ping` / `halcon_get_server_status`）に対応。 |
 | **ポータブル単独実行パッケージ** | ネイティブ `.hdev` / `.hscript`、整形済み `parameters.json`、元画像・相対パス参照、確定 ROI、および `project-files.zip` を一括出力。解凍フォルダを作業ディレクトリとして HALCON 単体で実行可能です。 |
 
 ---
@@ -60,10 +60,11 @@
 - **1. 独立性および商標表記**：`MVTec`、`HALCON`、`HDevelop`、`HScript` は MVTec Software GmbH の商標または登録商標です。本プロジェクトは **Dabenman が個人で独立開発した統合ツール**であり、別途書面による合意がない限り MVTec Software GmbH の公式製品または公式保証対象ではありません。
 - **2. MVTec ネイティブランタイムおよび EULA の境界**：Apache-2.0 は**本リポジトリの独自ソースコードのみ**に適用されます。ビルド済みパッケージに同梱される MVTec 公式 .NET アセンブリ（`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` `26111.0.0`）には **MVTec EULA**（`licenses/MVTec-eula.txt`）が適用されます。ネイティブ HALCON 26.11.1 ライブラリ（`halcon.dll`、`halconxl.dll`）および正規ライセンスは含まれず、別途正規に入手・導入する必要があります。
 - **3. 個人開発帰属およびオープンソース依存ライブラリ**：**Dabenman** の個人開発ツールとして独立維持されており、Apache-2.0 に基づき「現状有姿（AS IS）」で提供されます。サードパーティ OSS は各自のライセンスに従います（[plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)）：
-  - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
+  - `ModelContextProtocol` / `ModelContextProtocol.AspNetCore` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
   - `Microsoft.Data.Sqlite` — MIT
   - `SQLitePCLRaw` — Apache-2.0
   - `SQLite` — Public Domain
+  - `PdfPig` — Apache-2.0
 
 ---
 
@@ -125,10 +126,10 @@ gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\inst
 
 #### 方法 C：オフライン／工場内ネットワーク PC
 
-GitHub Releases から `install.ps1` と `halcon-plugin-0.3.7-win-x64.zip` を対象 PC にコピーして実行します：
+GitHub Releases から `install.ps1` と `halcon-plugin-0.4.0-win-x64.zip` を対象 PC にコピーして実行します：
 
 ```cmd
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.4.0-win-x64.zip -Platform codex
 ```
 
 #### 方法 D：ローカル AI エージェントに任せる（プロンプトを貼り付け）
@@ -166,9 +167,13 @@ HALCON Plugin を公式のビルド済み Windows x64 GitHub Release（https://g
    - `hscript` (`standard`)、`hdev` (`standard`)、`hdev` (`xl`) がすべて `available: true` であれば正常です。
 2. **UI モード一覧の確認**：`List all available HALCON interactive UI modes.`（`halcon_list_ui_modes`）
    - `single`、`filmstrip`、`split`、`pairs`、`stack`、`review`、`profile`、`mask`、`metrology` の 9 種類が返ります。
-3. **MCP App 接続確認**：`halcon_get_connection` でホストクライアント情報と埋め込み UI 状態を確認できます。
+3. **MCP App 接続とサーバヘルスチェック**：
+   - `halcon_ping` または `halcon_get_server_status`（`sessionId` 不要）で PID・稼働時間・HALCON ランタイム状態・診断ログパスを確認できます。
+   - `halcon_get_connection` でホストクライアント情報と埋め込み UI 状態を確認できます。
 
 ### 4.2 よくあるエラーと対処法
+
+接続エラーやランタイム不具合を報告する際は、`%LOCALAPPDATA%\HalconPlugin\logs\server.log`（`halcon_get_server_status` でも確認可）を添付してください。
 
 | エラー / 症状 | 原因 | 対処法 |
 | --- | --- | --- |
@@ -224,3 +229,6 @@ pwsh -NoProfile -File scripts/Release-Gate.ps1 -FullStress
 # Release バンドルのみ作成
 pwsh -NoProfile -File scripts/Package.ps1
 ```
+
+- Release アーカイブ：`dist/halcon-plugin-0.4.0-win-x64.zip`
+- 更新履歴：[CHANGELOG.md](CHANGELOG.md) · [アーカイブ資料](docs/archive)

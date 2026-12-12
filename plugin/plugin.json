@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "halcon-plugin",
-  "version": "0.3.7",
+  "version": "0.4.0",
   "description": "Chat-led HALCON algorithm development, visual input and native script delivery.",
   "author": {
     "name": "Dabenman"

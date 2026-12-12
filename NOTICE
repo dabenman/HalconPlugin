@@ -39,7 +39,8 @@ explicitly stated in the Apache License 2.0.
 
 Third-party open-source dependencies remain under their respective licenses
 (see plugin/THIRD-PARTY-NOTICES):
-- ModelContextProtocol / ModelContextProtocol.Extensions.Apps (Apache-2.0)
+- ModelContextProtocol / ModelContextProtocol.AspNetCore / ModelContextProtocol.Extensions.Apps (Apache-2.0)
 - Microsoft.Data.Sqlite (MIT)
 - SQLitePCLRaw (Apache-2.0)
 - SQLite (Public Domain)
+- PdfPig (Apache-2.0)

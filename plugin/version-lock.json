@@ -1,5 +1,5 @@
 {
-  "plugin": "0.3.7",
+  "plugin": "0.4.0",
   "platform": "win-x64",
   "dotnet": "10",
   "halconNative": "26.11.1",

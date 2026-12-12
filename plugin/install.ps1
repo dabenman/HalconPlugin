@@ -47,7 +47,7 @@ function Stop-CacheServers {
         }
         $info = Get-CimInstance Win32_Process -Filter "ProcessId = $processId"
         if (-not $info) { continue }
-        if ($info.CommandLine -match 'HalconPlugin\.Worker\.(dll|exe)(\s|"|$)') {
+        if ($info.CommandLine -match 'HalconPlugin\.Worker(XL)?\.(dll|exe)(\s|"|$)') {
             throw "An active HALCON worker is using the plugin cache (PID $processId). Wait for the algorithm to finish or cancel it in Chat, then retry installation."
         }
         if ($process.ProcessName -in @('dotnet', 'HalconPlugin.Server') -and

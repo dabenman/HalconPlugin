@@ -23,7 +23,7 @@
 | **OK/NG 批次驗證與參數網格掃描** | `halcon_run_batch` 產出混淆矩陣（過殺／漏檢率）與 P95 耗時；`halcon_sweep_parameters` 掃描多軸參數找出 Pareto 前緣與平坦穩健區間（`robust_neighbors`）。 |
 | **節拍耗時剖析與既有 `.hdev` 除錯** | `halcon_profile_script` 逐句剖析耗時、峰值記憶體與節拍檢核；`halcon_import_script` + `halcon_inspect_steps` 可匯入客戶既有 `.hdev` 並擷取中間變數疊圖與計數。 |
 | **3D 高度圖、顧問交付包與 DL 匯出** | `halcon_render_colormap`（`Turbo` / `Jet` + `3D / Z-Map` 工具列）、`halcon_generate_report`（HTML/MD 驗收報告）、`halcon_export_integration`（`.hdvp` + C# `.NET 10` 專案）、`halcon_export_dl_dataset`（原生 `.hdict`），並支援遠端工控機 Worker（`serve`）與 Streamable HTTP MCP（`--http`）。 |
-| **本機官方知識庫檢索** | 直接檢索本機已安裝 HALCON 26.11 的算子文件與官方範例（`halcon_search_knowledge` / `halcon_read_knowledge` / `halcon_find_image`）。 |
+| **本機官方知識庫檢索** | 直接檢索本機 HALCON 26.11 算子文件、Solution Guide PDF 與官方範例（`halcon_search_knowledge` / `halcon_get_operator_reference` / `halcon_search_in_document` / `halcon_find_related_operators` / `halcon_get_operator_references` / `halcon_search_solution_guide` / `halcon_find_image`），並提供免 `sessionId` 的健康檢查（`halcon_ping` / `halcon_get_server_status`）。 |
 | **獨立可攜式交付** | 交付包含原生 `.hdev`／`.hscript`、縮排美化 `parameters.json`、原始輸入與相對路徑指標、已確認 ROI 與完整 `project-files.zip`，解壓後以該目錄為工作目錄即可直接在 HALCON 執行。 |
 
 ---
@@ -60,10 +60,11 @@
 - **1. 獨立性與商標聲明**：`MVTec`、`HALCON`、`HDevelop`、`HScript` 為 MVTec Software GmbH 之商標或註冊商標。本專案為 **Dabenman 個人獨立開發之整合工具**，除非另行書面約定，非屬 MVTec Software GmbH 官方產品或官方保固範圍。
 - **2. MVTec 原生套件與授權邊界**：Apache-2.0 授權**僅適用於本專案自寫程式碼**。預編譯包內附之 MVTec 官方 .NET 介面套件（`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` `26111.0.0`）仍受 **MVTec EULA**（`licenses/MVTec-eula.txt`）約束；原生 HALCON 26.11.1 執行庫（`halcon.dll`、`halconxl.dll`）與合法授權**不包含於本專案內**，使用者須另行合法取得。
 - **3. 個人獨立開發歸屬與開源相依元件**：本專案由 **Dabenman** 以個人工具名義獨立維護，依 Apache-2.0 以「現狀（AS IS）」提供並排除默示擔保。第三方開源相依元件維持各自授權（詳見 [plugin/THIRD-PARTY-NOTICES](plugin/THIRD-PARTY-NOTICES)）：
-  - `ModelContextProtocol` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
+  - `ModelContextProtocol` / `ModelContextProtocol.AspNetCore` / `ModelContextProtocol.Extensions.Apps` — Apache-2.0
   - `Microsoft.Data.Sqlite` — MIT
   - `SQLitePCLRaw` — Apache-2.0
   - `SQLite` — Public Domain
+  - `PdfPig` — Apache-2.0
 
 ---
 
@@ -125,10 +126,10 @@ gh release download -R dabenman/HalconPlugin -p "install.ps1" -O "$env:TEMP\inst
 
 #### 方式 C：離線／廠區內網電腦安裝
 
-從 GitHub Releases 下載 `install.ps1` 與 `halcon-plugin-0.3.7-win-x64.zip` 複製到目標電腦後執行：
+從 GitHub Releases 下載 `install.ps1` 與 `halcon-plugin-0.4.0-win-x64.zip` 複製到目標電腦後執行：
 
 ```cmd
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.3.7-win-x64.zip -Platform codex
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\halcon-plugin-0.4.0-win-x64.zip -Platform codex
 ```
 
 #### 方式 D：交給本地 Agent 一次裝到位（複製 Prompt 即可）
@@ -162,9 +163,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\hal
 
 1. **檢查 HALCON 雙引擎與 XL 狀態**：輸入「幫我檢查本機 HALCON 環境」→ 呼叫 `halcon_get_environment`，應回報 `hscript (standard)`、`hdev (standard)`、`hdev (xl)` 皆 `available: true`。
 2. **檢查互動 UI 模式清單**：輸入「列出目前支援的所有互動 UI 模式」→ 呼叫 `halcon_list_ui_modes`，回傳 9 種模式（`single`、`filmstrip`、`split`、`pairs`、`stack`、`review`、`profile`、`mask`、`metrology`）。
-3. **檢查 MCP App 連線**：呼叫 `halcon_get_connection` 檢視實際 MCP client 與內嵌介面握手狀態。
+3. **檢查 MCP App 連線與伺服器健康狀態**：
+   - 呼叫 `halcon_ping` 或 `halcon_get_server_status`（不需 `sessionId`）檢視伺服器 PID、Uptime、HALCON Runtime 與知識索引狀態及 Log 檔路徑。
+   - 呼叫 `halcon_get_connection` 檢視實際 MCP client 與內嵌介面握手狀態。
 
 ### 4.2 常見問題排查
+
+若遇到連線異常或執行期錯誤，請附上診斷日誌 `%LOCALAPPDATA%\HalconPlugin\logs\server.log`（路徑亦可由 `halcon_get_server_status` 取得）以利快速定位問題。
 
 | 錯誤現象 / 代碼 | 原因 | 解法 |
 | --- | --- | --- |
@@ -224,3 +229,6 @@ pwsh -NoProfile -File scripts/Release-Gate.ps1 -FullStress
 # 僅打包 Release 壓縮包
 pwsh -NoProfile -File scripts/Package.ps1
 ```
+
+- Release 壓縮包：`dist/halcon-plugin-0.4.0-win-x64.zip`
+- 版本變更紀錄：[CHANGELOG.md](CHANGELOG.md) · [歷史驗收封存](docs/archive)

@@ -210,7 +210,7 @@ public sealed partial class Knowledge
                 docId = id;
                 title = id;
                 location = "plugin/guide/" + id + ".md";
-                version = typeof(Knowledge).Assembly.GetName().Version?.ToString(3) ?? "0.3.7";
+                version = typeof(Knowledge).Assembly.GetName().Version?.ToString(3) ?? "0.4.0";
                 sha256 = Contract.Hash(file);
             }
             else

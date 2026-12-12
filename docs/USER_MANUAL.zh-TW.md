@@ -216,7 +216,7 @@
 - **複製測試 Prompt**：
   ```text
   請用 halcon_import_script 匯入本機既有腳本：
-  C:\Users\Jason-9800X3D\AppData\Roaming\MVTec\HALCON-26.11-Progress-Steady\examples\hdevelop\Applications\Completeness-Check\ball.hdev
+  %APPDATA%\MVTec\HALCON-26.11-Progress-Steady\examples\hdevelop\Applications\Completeness-Check\ball.hdev
   告訴我它掃描到哪些外部相依檔與缺漏檔。
 
   接著請另外用官方範例圖 clip.png 建立一支包含多步驟（threshold -> connection -> select_shape）的 HDevelop 腳本，並用 halcon_inspect_steps 把中間變數（二值化區域、連通域、篩選後區域）各自的物件數量與疊圖一次秀給我看。
@@ -273,6 +273,9 @@
 ### 4.1 遠端工控機 Worker 模式（Remote IPC Runner）
 
 當開發者筆電（或無 Dongle 的電腦）沒有安裝 HALCON 授權或 GPU，而廠區工控機已安裝 HALCON 26.11.1 時：
+
+> [!IMPORTANT]
+> 若將 `HalconPlugin.Worker.exe serve` 綁定在 `127.0.0.1` 以外介面（例如 `--listen http://0.0.0.0:5876/`），請務必指定高強度 `--token` 並限制於產線私有內網、VPN 或 SSH Tunnel（`ssh -L 5876:127.0.0.1:5876 ipc`）內使用，切勿直接對外網開放埠口。
 
 1. **在有授權的遠端工控機啟動 Worker HTTP 服務**：
    ```powershell

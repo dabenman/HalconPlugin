@@ -72,6 +72,9 @@ source files are separate. An ROI answer, successful run, or preview is progress
   - `pairs`: 2 images requiring corresponding Left/Right feature point pairs (e.g., mosaicking `proj_match_points`, stereo correspondence; pass `minPairs` and `operations: ["point"]`). Read `pairs` from `halcon_get_interaction` on the next turn.
   - `stack`: 2+ spatially aligned images of the same field of view under different lighting or exposures sharing one ROI (e.g., `photometric_stereo`, brightfield/darkfield, HDR; pass `sharedRoi: true` and optional `layerLabels`).
   - `review`: 1+ images overlaying detected bounding boxes from a run (`reviewRunId`, auto-loaded from `region`/`xld` `_objects`) or explicit `reviewBoxes` so the user can click boxes to mark False Positives (誤判) vs Confirmed defects (真瑕疵), zoom to inspect each box, and draw new boxes for Missed defects (漏抓). Read `review_feedback` (`confirmed`, `false_positives`, `missed`) on the next turn to refine parameters or rules.
+  - `profile`: 1+ images letting the user draw a measurement line (`line`) to render a live 1D gray cross-section & SNR (`halcon_line_profile`).
+  - `mask`: 1+ images letting the user draw inspection (`Include`) and ignore/glare (`Exclude`) polygons or rectangles (`difference` in HALCON).
+  - `metrology`: 1+ images letting the user place caliper lines/ROIs for edge/distance metrology.
 - **When to proactively initiate `review` mode (human-in-the-loop triage)**:
   - Proactively open `halcon_request_interaction(uiMode="review", ...)` (after showing a brief summary of the run) when **you cannot determine correctness with high confidence**:
     1. **Real-world defect detection without Ground Truth** where multiple candidate boxes appear near edges, low-contrast regions, textured backgrounds, or borderline scores/areas and it is ambiguous which detections are true defects vs. normal background.

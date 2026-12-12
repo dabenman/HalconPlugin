@@ -17,7 +17,7 @@
 
 .EXAMPLE
     # Offline install for Codex only from a local prebuilt ZIP:
-    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Action install -Platform codex -ZipPath .\halcon-plugin-0.3.7-win-x64.zip
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Action install -Platform codex -ZipPath .\halcon-plugin-0.4.0-win-x64.zip
 #>
 param(
     [ValidateSet('install', 'upgrade', 'uninstall')]

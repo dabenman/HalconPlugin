@@ -23,7 +23,7 @@ public sealed class ServerDiagnostics
     {
         StartedUtc = DateTimeOffset.UtcNow;
         Pid = Environment.ProcessId;
-        ServerVersion = typeof(ServerDiagnostics).Assembly.GetName().Version?.ToString(3) ?? "0.3.7";
+        ServerVersion = typeof(ServerDiagnostics).Assembly.GetName().Version?.ToString(3) ?? "0.4.0";
         string logsDir = Path.Combine(store.Root, "logs");
         Directory.CreateDirectory(logsDir);
         LogFilePath = Path.Combine(logsDir, "server.log");

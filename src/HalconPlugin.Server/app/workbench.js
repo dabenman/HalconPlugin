@@ -568,7 +568,7 @@ if (embedded) {
         if (data.error) waiting.reject(new Error(data.error.message));
         else waiting.resolve(data.result);
     });
-    hostReady = rpc("ui/initialize", { appInfo: { name: "HALCON input", version: document.documentElement.dataset.appVersion || "0.3.7" },
+    hostReady = rpc("ui/initialize", { appInfo: { name: "HALCON input", version: document.documentElement.dataset.appVersion || "0.4.0" },
         appCapabilities: {}, protocolVersion: "2026-01-26" }).then(reply => {
         state.host = reply.hostCapabilities ?? {};
         state.hostInfo = reply.hostInfo ?? {};
