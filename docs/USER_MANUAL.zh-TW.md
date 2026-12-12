@@ -306,9 +306,13 @@ dotnet "C:\Users\<User>\AppData\Local\HalconPlugin\claude-plugin\server\win-x64\
 
 | 類別 | 工具名稱 | 用途說明 |
 | :--- | :--- | :--- |
-| **環境與知識** | `halcon_get_environment` | 檢查本機 Standard / XL 引擎、授權、架構與遠端 Worker 狀態 |
+| **環境與知識** | `halcon_ping` / `halcon_get_server_status` | 免 `sessionId` 快速健康檢查；回報伺服器 PID、Uptime、索引與 Runtime 狀態、最近成功／錯誤與 Log 檔路徑 |
+| | `halcon_get_environment` | 檢查本機 Standard / XL 引擎、授權、架構與遠端 Worker 狀態 |
 | | `halcon_get_connection` | 回報目前連線的 MCP Client 與 MCP App 握手能力 |
-| | `halcon_search_knowledge` / `halcon_read_knowledge` | 檢索與分頁閱讀本機 HALCON 算子文件與官方範例 |
+| | `halcon_search_knowledge` / `halcon_read_knowledge` | 檢索（支援精準 Operator 排序與 `operatorName` / `sourceType` 篩選）與分頁閱讀本機文件（1–240 行，含 `has_more` / `next_offset`） |
+| | `halcon_get_operator_reference` / `halcon_search_in_document` | 按章節（`signature`/`parameters`/`description` 等）或單一參數擷取算子文件；在文件內以關鍵字精準搜尋前後文 |
+| | `halcon_find_related_operators` / `halcon_find_related_examples` | 查詢前置／後繼／替代／關聯算子，以及使用該算子的官方 `.hdev`/`.hscript` 範例 |
+| | `halcon_get_operator_references` / `halcon_search_solution_guide` | 查詢文獻引用（明確區分官方引用與延伸論文推薦）以及全文檢索本機 HALCON Solution Guide PDF |
 | | `halcon_find_image` | 在 HALCON 官方範例庫解析精準檔名 |
 | **任務與資產** | `halcon_create_session` / `halcon_get_session` / `halcon_close_session` | 建立、查詢、關閉工作任務（支援 `preview` / `local_only` 政策） |
 | | `halcon_get_task` / `halcon_remember_task` / `halcon_clean_workspace` | 讀寫任務摘要與清理暫存檔（保留交付成果） |

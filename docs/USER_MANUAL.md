@@ -248,9 +248,13 @@ Endpoint URL: `http://127.0.0.1:5875/mcp`.
 
 | Category | Tool Name | Purpose |
 | :--- | :--- | :--- |
-| **Environment & Knowledge** | `halcon_get_environment` | Probe local Standard & XL engines, license status, architecture, and remote worker status |
+| **Environment & Knowledge** | `halcon_ping` / `halcon_get_server_status` | Sessionless health checks returning PID, uptime, knowledge index & HALCON runtime status, last success/error, and `server.log` path |
+| | `halcon_get_environment` | Probe local Standard & XL engines, license status, architecture, and remote worker status |
 | | `halcon_get_connection` | Report connected MCP client capabilities and MCP App host handshake |
-| | `halcon_search_knowledge` / `halcon_read_knowledge` | Search and read local HALCON 26.11 operator docs and official examples |
+| | `halcon_search_knowledge` / `halcon_read_knowledge` | Search (with exact operator & `.NET` PascalCase ranking + `operatorName`/`sourceType` filters) and paginated read (1–240 lines, `has_more`/`next_offset`) |
+| | `halcon_get_operator_reference` / `halcon_search_in_document` | Fetch structured operator sections (`signature`, `parameters`, etc.) or single parameter block; search keywords with context inside a doc |
+| | `halcon_find_related_operators` / `halcon_find_related_examples` | Extract deduplicated predecessors/successors/alternatives/see_also operators and official examples |
+| | `halcon_get_operator_references` / `halcon_search_solution_guide` | Retrieve citations (official HALCON references vs. curated academic literature) and full-text search local Solution Guide PDFs |
 | | `halcon_find_image` | Resolve exact image filenames inside HALCON official example images |
 | **Sessions & Pixels** | `halcon_create_session` / `halcon_get_session` / `halcon_close_session` | Create, inspect, and close task workspaces (`preview` / `local_only`) |
 | | `halcon_get_task` / `halcon_remember_task` / `halcon_clean_workspace` | Read/update task memory and clean temporary workspace artifacts |

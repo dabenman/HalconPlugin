@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Extensions.Apps;
@@ -10,21 +12,113 @@ namespace HalconPlugin;
 [McpServerToolType]
 [McpServerResourceType]
 public sealed partial class Tools(Projects projects, WorkerClient worker, Knowledge knowledge, Workbench workbench,
-    TaskWorkspace tasks)
+    TaskWorkspace tasks, Store store, ServerDiagnostics diagnostics)
 {
+    [McpServerTool(Name = "halcon_ping", ReadOnly = true)]
+    [Description("Lightweight health check (requires no sessionId). Verifies MCP transport liveliness and returns server version, PID, start time, uptime, and transport mode.")]
+    public CallToolResult Ping() => Reply(() => new
+    {
+        ok = true,
+        server_version = diagnostics.ServerVersion,
+        pid = diagnostics.Pid,
+        started_utc = diagnostics.StartedUtc,
+        uptime_seconds = diagnostics.UptimeSeconds,
+        transport = diagnostics.Transport,
+        now_utc = DateTimeOffset.UtcNow
+    });
+
+    [McpServerTool(Name = "halcon_get_server_status", ReadOnly = true)]
+    [Description("Detailed MCP server diagnostics (requires no sessionId): server uptime, PID, HALCON runtime presence, knowledge index status, engine readiness, active sessions, request counts, last success, last error, and server log file path.")]
+    public CallToolResult ServerStatus() => Reply(() =>
+    {
+        string? halconVersion = null;
+        string engineStatus = "unavailable";
+        string? runtimeError = null;
+        try
+        {
+            var install = new HalconInstallation();
+            string dll = Path.Combine(install.NativeDirectory, "halcon.dll");
+            halconVersion = FileVersionInfo.GetVersionInfo(dll).ProductVersion;
+            engineStatus = WorkerClient.HasXlWorker ? "standard_and_xl_present" : "standard_present";
+        }
+        catch (Exception ex)
+        {
+            runtimeError = ex.Message;
+        }
+        int activeSessions = 0;
+        try { activeSessions = store.ListAll<Session>("session", 200).Count(s => !s.Closed); } catch { }
+
+        return new
+        {
+            server_version = diagnostics.ServerVersion,
+            pid = diagnostics.Pid,
+            started_utc = diagnostics.StartedUtc,
+            uptime_seconds = diagnostics.UptimeSeconds,
+            transport = diagnostics.Transport,
+            halcon_runtime_version = halconVersion,
+            engine_status = engineStatus,
+            runtime_error = runtimeError,
+            knowledge_index_status = knowledge.IndexStatus,
+            knowledge_doc_count = knowledge.DocumentCount,
+            knowledge_index_error = knowledge.IndexError,
+            solution_guide_index_status = knowledge.SolutionGuideIndexStatus,
+            solution_guide_page_count = knowledge.SolutionGuidePageCount,
+            active_session_count = activeSessions,
+            total_requests = diagnostics.TotalRequests,
+            error_count = diagnostics.ErrorCount,
+            last_successful_request_utc = diagnostics.LastSuccessfulRequestUtc,
+            last_error = diagnostics.LastError,
+            log_file = diagnostics.LogFilePath
+        };
+    });
+
     [McpServerTool(Name = "halcon_get_environment", ReadOnly = true)]
     [Description("Run live HALCON Standard and XL engine probes and report version, license errors, architecture and XL capability.")]
     public Task<CallToolResult> Environment() => Reply(() => worker.EnvironmentReport());
 
     [McpServerTool(Name = "halcon_search_knowledge", ReadOnly = true)]
-    [Description("Search versioned local HALCON operator references and official examples. Returns readable source IDs.")]
-    public Task<CallToolResult> Search(string query, CancellationToken cancellationToken, int limit = 5) =>
-        Reply(() => knowledge.Search(query, limit, cancellationToken));
+    [Description("Search versioned local HALCON operator references, manuals, and official examples. Supports exact operator ranking (snake_case or .NET PascalCase) and optional operatorName/sourceType filtering. limit must be 1–30.")]
+    public Task<CallToolResult> Search(string query, CancellationToken cancellationToken, int limit = 5,
+        string? operatorName = null, string? sourceType = null) =>
+        Reply(() => knowledge.Search(query, limit, cancellationToken, operatorName, sourceType));
 
     [McpServerTool(Name = "halcon_read_knowledge", ReadOnly = true)]
-    [Description("Read a paginated HALCON source. If the local host cannot open the skill file, use id=halcon-development for the installed workflow or id=halcon-execution for its execution reference.")]
+    [Description("Read a paginated HALCON source (offset >= 0, count 1–240 lines). Returns total_lines, has_more, and next_offset for multi-page reads. If the local host cannot open the skill file, use id=halcon-development or id=halcon-execution.")]
     public Task<CallToolResult> Read(string id, CancellationToken cancellationToken, int offset = 0, int count = 120) =>
         Reply(() => knowledge.Read(id, offset, count, cancellationToken));
+
+    [McpServerTool(Name = "halcon_get_operator_reference", ReadOnly = true)]
+    [Description("Read structured sections of a HALCON operator reference (signature, description, parameters, execution, result, predecessors, successors, alternatives, see_also, references, attention, module) or extract a single parameterName block without paginating line by line.")]
+    public Task<CallToolResult> OperatorReference(string operatorName, CancellationToken cancellationToken,
+        string[]? sections = null, string? parameterName = null) =>
+        Reply(() => knowledge.GetOperatorReference(operatorName, sections, parameterName, cancellationToken));
+
+    [McpServerTool(Name = "halcon_search_in_document", ReadOnly = true)]
+    [Description("Search inside a specific HALCON operator reference or knowledge document ID for keywords (e.g., least_squares, Greediness) and return matching lines with contextLines (0–50) and maxMatches (1–50).")]
+    public Task<CallToolResult> SearchInDocument(string query, CancellationToken cancellationToken,
+        string? id = null, string? operatorName = null, int contextLines = 10, int maxMatches = 15) =>
+        Reply(() => knowledge.SearchInDocument(id, operatorName, query, contextLines, maxMatches, cancellationToken));
+
+    [McpServerTool(Name = "halcon_find_related_operators", ReadOnly = true)]
+    [Description("Extract Possible Predecessors, Possible Successors, Alternatives, See Also, and Module for a HALCON operator (deduplicated snake_case operator names).")]
+    public Task<CallToolResult> RelatedOperators(string operatorName, CancellationToken cancellationToken) =>
+        Reply(() => knowledge.FindRelatedOperators(operatorName, cancellationToken));
+
+    [McpServerTool(Name = "halcon_find_related_examples", ReadOnly = true)]
+    [Description("Find official local HALCON example programs (.hdev/.hdvp/.hscript) using the given operator. limit must be 1–30.")]
+    public Task<CallToolResult> RelatedExamples(string operatorName, CancellationToken cancellationToken, int limit = 10) =>
+        Reply(() => knowledge.FindRelatedExamples(operatorName, limit, cancellationToken));
+
+    [McpServerTool(Name = "halcon_get_operator_references", ReadOnly = true)]
+    [Description("Retrieve literature citations and references for a HALCON operator, clearly distinguishing official_citations from local HALCON HTML/Solution Guides vs. curated_literature_recommendations.")]
+    public Task<CallToolResult> OperatorReferences(string operatorName, CancellationToken cancellationToken) =>
+        Reply(() => knowledge.GetOperatorReferences(operatorName, cancellationToken));
+
+    [McpServerTool(Name = "halcon_search_solution_guide", ReadOnly = true)]
+    [Description("Full-text search across local HALCON Solution Guide PDFs (Matching, 1D/2D Measuring, 3D Vision, Data Codes, Classification, etc.). Lazily indexes PDFs on first call. limit must be 1–20.")]
+    public Task<CallToolResult> SearchSolutionGuide(string query, CancellationToken cancellationToken,
+        string? guide = null, int limit = 8) =>
+        Reply(() => knowledge.SearchSolutionGuide(query, guide, limit, cancellationToken));
 
     [McpServerTool(Name = "halcon_create_session")]
     [Description("Create a task workspace when development needs files or execution. Preview permits necessary task previews in Chat. Use local_only when the user requires pixels to stay local.")]
@@ -234,16 +328,36 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
         return new { closed = sessionId };
     });
 
-    static CallToolResult Reply(Func<object> call)
+    CallToolResult Reply(Func<object> call, [CallerMemberName] string caller = "")
     {
-        try { return Result(call()); }
-        catch (Exception error) when (error is not OperationCanceledException) { return Failure(error); }
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var res = Result(call());
+            diagnostics.RecordSuccess(caller, sw.ElapsedMilliseconds);
+            return res;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            diagnostics.RecordError(caller, error, sw.ElapsedMilliseconds);
+            return Failure(error);
+        }
     }
 
-    static async Task<CallToolResult> Reply(Func<Task<object>> call)
+    async Task<CallToolResult> Reply(Func<Task<object>> call, [CallerMemberName] string caller = "")
     {
-        try { return Result(await call()); }
-        catch (Exception error) when (error is not OperationCanceledException) { return Failure(error); }
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            var res = Result(await call());
+            diagnostics.RecordSuccess(caller, sw.ElapsedMilliseconds);
+            return res;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            diagnostics.RecordError(caller, error, sw.ElapsedMilliseconds);
+            return Failure(error);
+        }
     }
 
     static CallToolResult Failure(Exception error)

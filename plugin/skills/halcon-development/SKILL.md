@@ -25,7 +25,10 @@ desktop are separate development tasks when requested.
 
 ## Knowledge questions
 
-Search versioned local sources with `halcon_search_knowledge` and read the relevant extracts with `halcon_read_knowledge`. Explain the answer with the source version and location. A workspace or engine probe is useful when the answer depends on the user's actual environment.
+- Use `halcon_ping` or `halcon_get_server_status` (no `sessionId` needed) to verify server health, uptime, and log path whenever diagnosing connectivity.
+- For operator specs or specific parameters (e.g., `Greediness`, `SubPixel`, `least_squares`), prefer `halcon_get_operator_reference` (by `sections` and optional `parameterName`) or `halcon_search_in_document` instead of paging line-by-line with `halcon_read_knowledge`.
+- Use `halcon_find_related_operators`, `halcon_find_related_examples`, `halcon_get_operator_references` (distinguishes official HALCON citations vs. curated literature), and `halcon_search_solution_guide` (searches official HALCON Solution Guide PDFs) for deeper algorithm research.
+- Search general local sources with `halcon_search_knowledge` (accepts `operatorName`, `sourceType`, `.NET` PascalCase or snake_case names) and paginate with `halcon_read_knowledge` (`count` `1–240`; check `has_more` and `next_offset`). Always report the exact version, location, and distinguish official docs from background recommendations.
 
 ## Algorithm development
 

@@ -14,16 +14,24 @@ public sealed class Store
         Root = Path.GetFullPath(Environment.GetEnvironmentVariable("HALCON_PLUGIN_DATA") ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HalconPlugin"));
         Directory.CreateDirectory(Root);
-        connectionString = new SqliteConnectionStringBuilder { DataSource = Path.Combine(Root, "state.sqlite") }.ToString();
+        connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(Root, "state.sqlite"),
+            DefaultTimeout = 15
+        }.ToString();
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             PRAGMA journal_mode=WAL;
+            PRAGMA busy_timeout=15000;
             CREATE TABLE IF NOT EXISTS objects (
                 session TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL,
                 PRIMARY KEY(session,kind,id));
             CREATE VIRTUAL TABLE IF NOT EXISTS knowledge USING fts5(
                 id UNINDEXED, version UNINDEXED, source UNINDEXED, title, body, hash UNINDEXED,
+                tokenize='unicode61');
+            CREATE VIRTUAL TABLE IF NOT EXISTS solution_guides USING fts5(
+                id UNINDEXED, version UNINDEXED, guide UNINDEXED, page UNINDEXED, title, body, hash UNINDEXED,
                 tokenize='unicode61');
             CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
             """;
@@ -34,6 +42,9 @@ public sealed class Store
     {
         var db = new SqliteConnection(connectionString);
         db.Open();
+        using var pragma = db.CreateCommand();
+        pragma.CommandText = "PRAGMA busy_timeout=15000;";
+        pragma.ExecuteNonQuery();
         return db;
     }
 
