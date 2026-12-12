@@ -78,4 +78,25 @@ public sealed partial class AcceptanceTests
         Assert.Contains($"data-app-version=\"{serverVersion}\"", markup);
         Assert.DoesNotContain("\"0.3.8\"", markup);
     }
+
+    [Fact]
+    public async Task ColdStartWorkbenchOpensReliably()
+    {
+        int iterations = 1;
+        if (int.TryParse(Environment.GetEnvironmentVariable("HALCON_COLD_START_ITERATIONS"), out int parsed))
+            iterations = Math.Clamp(parsed, 1, 100);
+
+        for (int i = 0; i < iterations; i++)
+        {
+            await using var client = Open($"cold-start-{i}");
+            await client.Start();
+            var opened = await client.Call("halcon_open_chat_attachment", new
+            {
+                file = new { name = "clip.png", resourceUri = "host-resource://clip" }
+            });
+            var task = opened.GetProperty("structuredContent");
+            Assert.Equal("preview", Get(task, "preview_policy"));
+            Assert.StartsWith("http://127.0.0.1:", Get(task, "browser_url"));
+        }
+    }
 }

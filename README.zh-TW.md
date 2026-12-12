@@ -216,5 +216,11 @@ $env:HALCON_ACCEPTANCE_IMAGE = "$env:APPDATA\MVTec\HALCON-26.11-Progress-Steady\
 $env:HALCON_TEST_ARTIFACTS   = "$PWD\TestResults\local"
 dotnet test --no-restore
 
+# 發布前強制驗收門檻（版本一致性、全套無 --filter 測試、冷啟動競態、深層路徑、Package.ps1、Codex 實測）
+pwsh -NoProfile -File scripts/Release-Gate.ps1
+# 完整壓力版（48 次冷啟動 + 6 組深層路徑）
+pwsh -NoProfile -File scripts/Release-Gate.ps1 -FullStress
+
+# 僅打包 Release 壓縮包
 pwsh -NoProfile -File scripts/Package.ps1
 ```

@@ -240,7 +240,12 @@ $env:HALCON_ACCEPTANCE_IMAGE = "$env:APPDATA\MVTec\HALCON-26.11-Progress-Steady\
 $env:HALCON_TEST_ARTIFACTS   = "$PWD\TestResults\local"
 dotnet test --no-restore
 
-# Package Release bundle (Server + Worker + WorkerXL + ZIP)
+# Run full pre-release gate (version parity, full suite without --filter, cold-start race, deep paths, Package.ps1, Codex smoke)
+pwsh -NoProfile -File scripts/Release-Gate.ps1
+# Or full stress mode (48 cold starts + 6 deep-path lengths)
+pwsh -NoProfile -File scripts/Release-Gate.ps1 -FullStress
+
+# Package Release bundle only (Server + Worker + WorkerXL + ZIP)
 pwsh -NoProfile -File scripts/Package.ps1
 ```
 
