@@ -2,6 +2,8 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md) | **日本語**
 
+> **ドキュメント／使用マニュアル**：[User Manual (English)](docs/USER_MANUAL.md) · [完整使用手冊 (繁體中文)](docs/USER_MANUAL.zh-TW.md)
+
 チャット主導で **MVTec HALCON 26.11** のネイティブ画像処理アルゴリズム開発、対話型 ROI・検出枠レビュー、スクリプト固定のパラメータ調整、およびポータブルなネイティブスクリプト納品を行うローカルプラグイン（**Codex** / **Antigravity** / **Claude Code** 対応）。
 
 > **ローカル完結設計**：すべての画像デコード・演算・スクリプト実行は**ローカルのネイティブ HALCON 26.11.1 エンジン**上で動作します（元の高解像度画像をクラウドにアップロードする必要はありません）。納品された `.hdev` / `.hscript` と `project-files.zip` はプラグインなしで単独実行できます。
@@ -15,8 +17,12 @@
 | **ネイティブデュアルエンジン実行** | **HDevelop (`.hdev`)** および **HScript (`.hscript`)** に対応。`MVTec.HalconDotNet`、`MVTec.HalconDotNetXL`、`MVTec.HScriptEngineDotNet` を同梱（実行時に NuGet 接続不要）。 |
 | **HALCON XL 自動切替** | デフォルトは `variant="auto"`。`32768 px` を超える画像の読み込み／実行時、または HDevelop 実行中に Standard の座標上限に達した場合、独立した `HalconPlugin.WorkerXL`（`halconxl.dll` + `hdevenginecppxl.dll`）へ自動切替します。※MVTec HALCON 26.11 の XL は HDevelop のみ対応（`HScriptEngine` は Standard 限定）。 |
 | **バイリンガル対話 UI（MCP Apps）** | デフォルト英語・中国語自動検出（繁体字中国語）に加え、右上の `EN / 繁中` で手動切替可能。点・線・多角形・矩形・回転矩形および画像境界への自動クランプに対応。 |
-| **6 種類の拡張可能な対話 UI モード** | AI がタスクに応じて自動選択：`single`（単一画像）、`filmstrip`（複数画像フィルムストリップ）、`split`（リファレンス／ターゲット並列比較）、`pairs`（対応点ペア指定）、`stack`（多光源／多露光レイヤー重ね合わせ・共通 ROI）、`review`（検出枠レビュー：クリックで誤検出／確定を切替、拡大表示、見逃し枠の追加描画）。 |
-| **パラメータ化スクリプト＆固定スクリプト調整** | 生成スクリプトの `main` 先頭に調整用パラメータと安全なデフォルト値を集約し、`parameters.json` をフォールトトレラントに読み込みます（ファイル欠損・破損・型不一致時は自動でデフォルト値にフォールバック）。ロジック確定後は `halcon_tune_parameters` により**コードを変更せずパラメータのみ再実行**可能。 |
+| **9 種類の拡張可能な対話 UI モード** | AI がタスクに応じて自動選択：`single`、`filmstrip`、`split`、`pairs`、`stack`、`review`、`profile`（輝度プロファイル・SNR）、`mask`（検査／除外マスク）、`metrology`（キャリパー計測）。 |
+| **ピクセル等倍 Deep-Zoom＆チャンネル値表示** | 非補間（`pixelated`）描画で最大 `6400%`（`>=800%` でピクセルグリッド表示）、表示領域の `1:1` オンデマンド再描画（`HD 1:1`）、`halcon_crop_patch`、右下のリアルタイム座標＆チャンネル値表示（`G` / `R G B` / `ch1..N`）。 |
+| **パラメータ化スクリプト＆固定調整** | 生成スクリプトの `main` 先頭に調整用パラメータと安全なデフォルト値を集約し、`parameters.json` をフォールトトレラントに読み込みます。ロジック確定後は `halcon_tune_parameters` により**コードを変更せずパラメータのみ再実行**可能。 |
+| **OK/NG バッチ評価＆パラメータ掃引** | `halcon_run_batch` で混同行列（過検出／見逃し率）と P95 レイテンシを算出し、`halcon_sweep_parameters` で Pareto 最適かつ安定したプラトー領域（`robust_neighbors`）を探索。 |
+| **処理時間プロファイラ＆既存 `.hdev` デバッグ** | `halcon_profile_script` でステートメント単位の処理時間・メモリ・タクト判定を可視化；`halcon_import_script` + `halcon_inspect_steps` で顧客の既存 `.hdev` を取り込み中間変数の結果を表示。 |
+| **3D 高さマップ、納品パック＆DL 出力** | `halcon_render_colormap`（`Turbo` / `Jet`＋`3D / Z-Map` バー）、`halcon_generate_report`（HTML/MD 検収レポート）、`halcon_export_integration`（`.hdvp` + C# `.NET 10` 連携 ZIP）、`halcon_export_dl_dataset`（`.hdict` 出力）、リモート IPC Worker（`serve`）＆ Streamable HTTP MCP（`--http`）対応。 |
 | **ローカル公式ドキュメント検索** | ローカルの HALCON 26.11 オペレータリファレンスおよび公式サンプルを直接検索（`halcon_search_knowledge` / `halcon_read_knowledge` / `halcon_find_image`）。 |
 | **ポータブル単独実行パッケージ** | ネイティブ `.hdev` / `.hscript`、整形済み `parameters.json`、元画像・相対パス参照、確定 ROI、および `project-files.zip` を一括出力。解凍フォルダを作業ディレクトリとして HALCON 単体で実行可能です。 |
 
@@ -45,6 +51,8 @@
 | `HALCON_LICENSE_FILE` | HALCON ライセンスファイルパス | システム／HALCON 標準設定を継承 |
 | `HALCON_LICENSE_SERVER` | HALCON ネットワークライセンスサーバ | システム／HALCON 標準設定を継承 |
 | `HALCON_XL_AUTO_THRESHOLD` | XL 自動切替の辺長しきい値（ピクセル） | `32768`（HALCON Standard 上限） |
+| `HALCON_REMOTE_WORKER_URL` / `_XL_URL` | リモート IPC Worker の HTTP URL（`HalconPlugin.Worker.exe serve`） | ローカル Worker を使用 |
+| `HALCON_REMOTE_WORKER_TOKEN` | リモート Worker 認証用 Bearer トークン | なし |
 
 ### 2.3 ライセンスおよび双方保護条項
 
@@ -185,6 +193,8 @@ flowchart LR
   > Load `clip.png`, open the interactive ROI editor so I can draw one paperclip as the Golden template, run parameterized shape matching to count all clips and report center coordinates, and deliver the HDevelop script and portable ZIP.
 - **検出枠レビュー（`review` モード）＋固定スクリプト調整**：
   > Open the latest detections in `review` mode so I can mark false positives and draw missed defects; after I submit, tune the thresholds in fixed-script mode without modifying the script logic.
+
+全 12 シナリオの実践プロンプト集、ピクセル等倍 Deep-Zoom、バッチ評価、3D 高さマップ、C#/`.hdvp` 納品、リモート IPC 実行の詳細は **[docs/USER_MANUAL.md](docs/USER_MANUAL.md)**（英語）/ **[docs/USER_MANUAL.zh-TW.md](docs/USER_MANUAL.zh-TW.md)**（繁体字中国語）をご覧ください。
 
 ---
 

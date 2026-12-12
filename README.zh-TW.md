@@ -2,6 +2,8 @@
 
 [English](README.md) | **繁體中文** | [日本語](README.ja.md)
 
+> **專案文件與使用手冊**：[完整使用手冊與 12 大情境指南 (繁體中文)](docs/USER_MANUAL.zh-TW.md) · [User Manual & 12 Scenario Playbooks (EN)](docs/USER_MANUAL.md)
+
 讓 AI（**Codex**、**Antigravity**、**Claude Code** 等支援 MCP 與 MCP Apps 的工具）在對話中直接完成 **MVTec HALCON 26.11 原生視覺演算法開發、互動式 ROI／偵測框審核、固定腳本調參，以及可攜式原生腳本交付**的本機插件。
 
 > **核心特色**：所有影像計算與腳本執行都在**本機原生 HALCON 26.11.1 引擎**上完成（不需將原始大圖上傳給雲端），最終交付的 `.hdev`／`.hscript` 與 `project-files.zip` 可完全脫離插件獨立運行。
@@ -15,8 +17,12 @@
 | **原生雙引擎執行** | 支援 **HDevelop (`.hdev`)** 與 **HScript (`.hscript`)**；離線封裝 `MVTec.HalconDotNet`、`MVTec.HalconDotNetXL` 與 `MVTec.HScriptEngineDotNet`（執行期不需連 NuGet）。 |
 | **HALCON XL 自動切換** | 預設 `variant="auto"`：匯入或執行超過 `32768 px` 的影像（或 HDevelop 執行期觸發標準版座標上限）時自動切換至獨立的 `HalconPlugin.WorkerXL`（`halconxl.dll` + `hdevenginecppxl.dll`）。註：MVTec 26.11 僅提供 HDevelop XL，`HScriptEngine` 為標準版限定。 |
 | **雙語互動式視覺介面（MCP Apps）** | 預設英文、偵測中文自動切換繁體中文，右上角提供 `EN / 繁中` 手動切換；支援點、線、多邊形、矩形、旋轉矩形與邊界自動夾限。 |
-| **6 種可累加互動 UI 模式** | AI 可依任務自動選擇：`single`（單圖）、`filmstrip`（多圖縮圖列）、`split`（參考圖／測試圖並排對照）、`pairs`（同名點配對）、`stack`（多光源疊圖共用 ROI）、`review`（偵測框審核：點擊切換真瑕疵／誤判、放大檢視、補框漏抓）。 |
-| **參數化腳本與固定腳本調參** | 產生腳本時將可調參數與安全預設值集中在 `main` 頂端，並容錯讀取 `parameters.json`（缺檔／損毀／型別錯誤自動回退預設值）。腳本定案後可用 `halcon_tune_parameters` **不動程式碼、只改參數重跑**。 |
+| **9 種可累加互動 UI 模式** | AI 可依任務自動選擇：`single`（單圖）、`filmstrip`（多圖膠卷列）、`split`（參考圖／測試圖並排）、`pairs`（同名點配對）、`stack`（多光源疊圖共用 ROI）、`review`（偵測框審核）、`profile`（1D 灰階剖面線與 SNR）、`mask`（必抓／忽略遮罩）、`metrology`（量測卡尺）。 |
+| **像素級無內插放大與通道數值** | 支援 `image-rendering: pixelated` 銳利繪製、最高 `6400%`（`>=800%` 顯示像素格線）、局部 `1:1` 原圖即時重繪（`HD 1:1`）、`halcon_crop_patch` 與右下角即時 `(row, col)` + 通道值（`G` / `R G B` / `ch1..N`）。 |
+| **參數化腳本與固定腳本調參** | 產生腳本時將可調參數與安全預設值集中在 `main` 頂端，並容錯讀取 `parameters.json`。腳本定案後可用 `halcon_tune_parameters` **不動程式碼、只改參數重跑**。 |
+| **OK/NG 批次驗證與參數網格掃描** | `halcon_run_batch` 產出混淆矩陣（過殺／漏檢率）與 P95 耗時；`halcon_sweep_parameters` 掃描多軸參數找出 Pareto 前緣與平坦穩健區間（`robust_neighbors`）。 |
+| **節拍耗時剖析與既有 `.hdev` 除錯** | `halcon_profile_script` 逐句剖析耗時、峰值記憶體與節拍檢核；`halcon_import_script` + `halcon_inspect_steps` 可匯入客戶既有 `.hdev` 並擷取中間變數疊圖與計數。 |
+| **3D 高度圖、顧問交付包與 DL 匯出** | `halcon_render_colormap`（`Turbo` / `Jet` + `3D / Z-Map` 工具列）、`halcon_generate_report`（HTML/MD 驗收報告）、`halcon_export_integration`（`.hdvp` + C# `.NET 10` 專案）、`halcon_export_dl_dataset`（原生 `.hdict`），並支援遠端工控機 Worker（`serve`）與 Streamable HTTP MCP（`--http`）。 |
 | **本機官方知識庫檢索** | 直接檢索本機已安裝 HALCON 26.11 的算子文件與官方範例（`halcon_search_knowledge` / `halcon_read_knowledge` / `halcon_find_image`）。 |
 | **獨立可攜式交付** | 交付包含原生 `.hdev`／`.hscript`、縮排美化 `parameters.json`、原始輸入與相對路徑指標、已確認 ROI 與完整 `project-files.zip`，解壓後以該目錄為工作目錄即可直接在 HALCON 執行。 |
 
@@ -45,6 +51,8 @@
 | `HALCON_LICENSE_FILE` | 指定 HALCON 授權檔路徑 | 沿用系統／HALCON 預設授權設定 |
 | `HALCON_LICENSE_SERVER` | 指定 HALCON 網路授權伺服器 | 沿用系統／HALCON 預設授權設定 |
 | `HALCON_XL_AUTO_THRESHOLD` | 自訂自動切換 XL 的影像邊長門檻（像素） | `32768`（HALCON Standard 上限） |
+| `HALCON_REMOTE_WORKER_URL` / `_XL_URL` | 遠端工控機 Worker HTTP 位址（`HalconPlugin.Worker.exe serve`） | 預設使用本機 Worker |
+| `HALCON_REMOTE_WORKER_TOKEN` | 遠端 Worker Bearer 驗證權杖 | 無 |
 
 ### 2.3 授權方式與雙方權益聲明
 
@@ -185,6 +193,8 @@ flowchart LR
   > 請載入光度立體官方範例 `braille_01.png`、`braille_02.png`、`braille_03.png`、`braille_04.png`，讓我切換光源圖層並畫出共用 ROI，執行 `photometric_stereo` 分析點字並交付 HDevelop 腳本。
 - **偵測框審核（`review` 模式）＋固定腳本調參**：
   > 用 `review` 模式把最新結果的偵測框開給我審核，我要標記誤判與補框漏抓；送出後不要改腳本邏輯，先幫我用固定腳本調參模式調整門檻重跑。
+
+完整 **12 大實戰情境手冊**（含 16K/32K 像素級檢查、OK/NG 批次驗證與網格掃描、耗時剖析、匯入既有 `.hdev`、3D 偽彩高度圖、HTML 報告／C# 整合包、DL `.hdict` 匯出與遠端工控機架構）請參閱 **[docs/USER_MANUAL.zh-TW.md](docs/USER_MANUAL.zh-TW.md)**（英文版：**[docs/USER_MANUAL.md](docs/USER_MANUAL.md)**）。
 
 ---
 

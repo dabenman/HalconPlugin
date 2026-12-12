@@ -2,6 +2,8 @@
 
 **English** | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md)
 
+> **Project Documentation**: [User Manual & 12 Scenario Playbooks (EN)](docs/USER_MANUAL.md) · [完整使用手冊與 12 大情境指南 (繁體中文)](docs/USER_MANUAL.zh-TW.md)
+
 Chat-led **MVTec HALCON 26.11** algorithm development, interactive ROI & detection-box triage, fixed-script parameter tuning, and portable native script delivery for local AI agents (**Codex**, **Antigravity**, and **Claude Code**).
 
 > **Local-first by design**: All image decoding, computation, and script execution run on your **local native HALCON 26.11.1** engine (full-resolution images never leave your machine). Delivered `.hdev` / `.hscript` scripts and `project-files.zip` run standalone without the plugin service.
@@ -15,8 +17,12 @@ Chat-led **MVTec HALCON 26.11** algorithm development, interactive ROI & detecti
 | **Native Dual-Engine Execution** | Supports **HDevelop (`.hdev`)** and **HScript (`.hscript`)**; bundles `MVTec.HalconDotNet`, `MVTec.HalconDotNetXL`, and `MVTec.HScriptEngineDotNet` offline (no runtime NuGet connection required). |
 | **Automatic HALCON XL Switching** | Defaults to `variant="auto"`: automatically routes images exceeding `32768 px` (or HDevelop runs hitting Standard coordinate limits) to the isolated `HalconPlugin.WorkerXL` (`halconxl.dll` + `hdevenginecppxl.dll`). Note: MVTec HALCON 26.11 provides XL for HDevelop only (`HScriptEngine` is Standard-only). |
 | **Bilingual Interactive UI (MCP Apps)** | Defaults to English, auto-switches to Traditional Chinese when Chinese prompts are detected, and includes an in-UI `EN / 繁中` toggle. Supports points, lines, polygons, rectangles, rotated rectangles, and automatic edge clamping. |
-| **6 Extensible Interactive UI Modes** | AI automatically selects the right layout: `single` (single image), `filmstrip` (multi-image strip), `split` (Reference vs. Target side-by-side), `pairs` (corresponding point pairs), `stack` (aligned multi-light/exposure layers with shared ROI), and `review` (bounding-box triage: click to mark False Positive vs. Confirmed, zoom to inspect, and draw Missed defect boxes). |
-| **Parameterized Scripts & Fixed-Script Tuning** | Generated scripts declare all tunable parameters with safe defaults at the top of `main` and fault-tolerantly load `parameters.json` (missing, corrupted, or invalid-type entries fall back cleanly to defaults). Once logic is locked, use `halcon_tune_parameters` to **tune parameters without editing script source**. |
+| **9 Extensible Interactive UI Modes** | AI automatically selects the right layout: `single`, `filmstrip`, `split`, `pairs`, `stack`, `review`, `profile` (1D gray cross-section & SNR), `mask` (include/exclude zones), and `metrology` (caliper measurement). |
+| **Pixel-Exact Deep-Zoom & Channel Readout** | Nearest-neighbor (`pixelated`) rendering up to `6400%` with pixel grid (`>=800%`), on-demand `1:1` viewport tile (`HD 1:1`), `halcon_crop_patch`, and live bottom-right `(row, col)` + per-channel pixel values (`G`, `R G B`, `ch1..N`). |
+| **Parameterized Scripts & Fixed-Script Tuning** | Generated scripts declare all tunable parameters with safe defaults at the top of `main` and fault-tolerantly load `parameters.json`. Once logic is locked, use `halcon_tune_parameters` to **tune parameters without editing script source**. |
+| **OK/NG Batch Evaluation & Parameter Sweep** | `halcon_run_batch` computes Confusion Matrix (`TP/TN/FP/FN`, overkill/escape rate) & P95 latency; `halcon_sweep_parameters` finds Pareto-optimal & plateau-robust parameters (`robust_neighbors`). |
+| **Cycle-Time Profiler & Existing `.hdev` Debug** | `halcon_profile_script` reports per-statement timing, peak memory & takt-budget pass/fail; `halcon_import_script` + `halcon_inspect_steps` import customer `.hdev` files and capture intermediate step overlays/counts. |
+| **3D Height Maps, Handoff Packs & DL Export** | `halcon_render_colormap` (`Turbo` / `Jet` + `3D / Z-Map` UI bar), `halcon_generate_report` (HTML/MD), `halcon_export_integration` (`.hdvp` + C# `.NET 10` ZIP), `halcon_export_dl_dataset` (native `.hdict`), plus Remote IPC Worker (`serve`) & Streamable HTTP MCP (`--http`). |
 | **Local Official Knowledge Search** | Searches your locally installed HALCON 26.11 operator docs and official examples (`halcon_search_knowledge`, `halcon_read_knowledge`, `halcon_find_image`). |
 | **Standalone Portable Delivery** | Delivers native `.hdev` / `.hscript`, pretty-printed `parameters.json`, original inputs, relative pointer tuples, confirmed selections, and `project-files.zip`. Extract and run directly in HALCON with that folder as the working directory. |
 
@@ -45,6 +51,8 @@ Chat-led **MVTec HALCON 26.11** algorithm development, interactive ROI & detecti
 | `HALCON_LICENSE_FILE` | Explicit HALCON license file path | Inherits system / HALCON license config |
 | `HALCON_LICENSE_SERVER` | Explicit HALCON network license server | Inherits system / HALCON license config |
 | `HALCON_XL_AUTO_THRESHOLD` | Custom image dimension threshold (px) for auto XL routing | `32768` (HALCON Standard limit) |
+| `HALCON_REMOTE_WORKER_URL` / `_XL_URL` | Remote industrial PC Worker HTTP URL (`HalconPlugin.Worker.exe serve`) | Uses local worker |
+| `HALCON_REMOTE_WORKER_TOKEN` | Bearer token for authenticating against remote HALCON workers | None |
 
 ### 2.3 Licensing & Mutual Protection Notices
 
@@ -208,6 +216,8 @@ flowchart LR
   > Load `braille_01.png`, `braille_02.png`, `braille_03.png`, and `braille_04.png`, let me switch light layers and draw one shared ROI, run `photometric_stereo` surface analysis, and deliver the HDevelop script and ZIP.
 - **Bounding-box triage (`review` mode) + fixed-script tuning**:
   > Open the latest detections in `review` mode so I can mark false positives and draw missed defects; after I submit, tune the thresholds in fixed-script mode without modifying the script logic.
+
+See **[docs/USER_MANUAL.md](docs/USER_MANUAL.md)** (or **[docs/USER_MANUAL.zh-TW.md](docs/USER_MANUAL.zh-TW.md)**) for all **12 copy-pasteable scenario playbooks** (including 16K/32K pixel-exact inspection, OK/NG batch & parameter sweep, cycle-time profiling, importing `.hdev`, 3D height maps, HTML/C#/`.hdvp` handoff, DL `.hdict`, and remote IPC setup).
 
 ---
 
