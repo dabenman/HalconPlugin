@@ -50,6 +50,7 @@ function Invoke-Quiet([scriptblock]$Cmd) {
 $ClaudeUiPermissions = @(
     'mcp__halcon__halcon_ui_action',
     'mcp__halcon__halcon_ui_preview',
+    'mcp__halcon__halcon_ui_crop',
     'mcp__halcon__halcon_ui_upload',
     'mcp__halcon__halcon_ui_import_attachment'
 )

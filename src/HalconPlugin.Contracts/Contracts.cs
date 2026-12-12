@@ -174,12 +174,16 @@ public record Artifact(string Name, string Kind, long Bytes, string Sha256, stri
 public record Output(string Name, string Type, string? OverlayOn = null, string? LabelRows = null, string? LabelColumns = null);
 public record ShapeOptions(double MinScore = 0.55, double MaxOverlap = 0.5, int Contrast = 30, int MinContrast = 10, int? DarkThreshold = null);
 public record ModelSnapshot(string Id, string Engine, string ImageId, string RoiId, int Revision, string TrainingKey, bool Stale = false);
+public record CropSpec(double Row1, double Column1, double Row2, double Column2, int MaxSide = 1600, bool EnhanceContrast = false);
+public record CropPatchInfo(string ImageId, int ImageWidth, int ImageHeight, int Row1, int Column1, int Row2, int Column2,
+    int OutputWidth, int OutputHeight, double Scale, string PixelType, int Channels,
+    double? MinGray, double? MaxGray, double? MeanGray, double? StdGray, bool EnhanceContrast);
 public record Job(int SchemaVersion, string Id, string Kind, string Engine = "hscript", string? Script = null,
     string? Image = null, ImageInfo? ImageInfo = null, Roi[]? Templates = null, Roi[]? Search = null,
     Roi[]? Exclude = null, ShapeOptions? Shape = null, ModelSnapshot[]? Models = null, Output[]? Outputs = null,
     JsonElement? Parameters = null, string[]? Dependencies = null, string? ScriptSha256 = null, int TimeoutSeconds = 120,
     JobInput[]? Inputs = null, SelectionBinding[]? Bindings = null, string? ScriptVersionId = null, bool Preview = true,
-    string Variant = "standard");
+    string Variant = "standard", CropSpec? Crop = null);
 public record JobResult(string State, string? Code = null, string? Message = null, object? Data = null,
     string? Algorithm = null, string Verification = "not_evaluated", Artifact[]? Artifacts = null);
 public record Run(string Id, string SessionId, DateTimeOffset Created, Job Input, JobResult Result);

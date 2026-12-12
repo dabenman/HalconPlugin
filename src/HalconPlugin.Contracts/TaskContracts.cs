@@ -40,3 +40,20 @@ public record InteractionAnswer(string Id, int Revision, string SubmissionId, st
 public record DeliveryFile(string Name, string Path, string MimeType, long Bytes, string Sha256);
 public record Delivery(string Id, string SessionId, string? ScriptVersionId, string? RunId,
     string ExecutionState, string Verification, DeliveryFile[] Files);
+
+public record BatchItem(string ImageId, string? Expected = null, string? Label = null);
+public record BatchItemOutcome(string ImageId, string ImageName, string? Label, string RunId, string State,
+    string? Expected, string? Predicted, string Outcome, double? MetricValue, long ElapsedMs, string? Error = null);
+public record ConfusionMatrix(int Tp, int Tn, int Fp, int Fn, int Unlabeled, int Errors,
+    double? Accuracy, double? Precision, double? Recall, double? F1, double? OverkillRate, double? EscapeRate);
+public record BatchEvaluationResult(string Id, string SessionId, string ScriptVersionId, JsonElement? Parameters,
+    string MetricOutput, double NgThreshold, string NgDirection, int Total, int Completed, int Failed,
+    double AvgMs, long MaxMs, long P95Ms, ConfusionMatrix ConfusionMatrix,
+    BatchItemOutcome[] Items, BatchItemOutcome[] WorstCases, DateTimeOffset Created);
+
+public record ParameterSweepAxis(string Name, JsonElement[] Values);
+public record SweepCandidate(int Index, int Rank, bool IsPareto, int RobustNeighbors, string BatchId,
+    JsonElement Parameters, ConfusionMatrix ConfusionMatrix, double AvgMs, long MaxMs, int Completed, int Failed);
+public record ParameterSweepResult(string Id, string SessionId, string ScriptVersionId, string MetricOutput,
+    double NgThreshold, string NgDirection, int TotalCombinations, int DatasetSize,
+    SweepCandidate? Best, SweepCandidate[] ParetoFrontier, SweepCandidate[] Candidates, DateTimeOffset Created);

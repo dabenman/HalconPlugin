@@ -24,6 +24,7 @@ builder.Services.AddSingleton<Knowledge>();
 builder.Services.AddSingleton<Workbench>();
 builder.Services.AddSingleton<TaskWorkspace>();
 builder.Services.AddSingleton<RunEvaluation>();
+builder.Services.AddSingleton<BatchRunner>();
 
 builder.Services.AddMcpServer(options =>
 {
@@ -37,7 +38,7 @@ builder.Services.AddMcpServer(options =>
             var schema = JsonNode.Parse(tool.InputSchema.GetRawText())!.AsObject();
             if (schema["properties"] is not JsonObject properties) continue;
             bool changed = false;
-            foreach (string name in new[] { "payload", "parameters", "defaultParameters" })
+            foreach (string name in new[] { "payload", "parameters", "defaultParameters", "baseParameters" })
                 if (properties[name] is JsonValue unconstrained && unconstrained.TryGetValue<bool>(out bool any) && any)
                 {
                     properties[name] = new JsonObject { ["type"] = "object", ["additionalProperties"] = true };

@@ -114,6 +114,28 @@ public sealed partial class Tools
     public CallToolResult EvaluateRun(string sessionId, string runId, NumericCheck[] checks,
         PositionCheck? positions, RunEvaluation evaluation) => Reply(() => evaluation.Evaluate(sessionId, runId, checks, positions));
 
+    [McpServerTool(Name = "halcon_run_batch")]
+    [Description("Run a saved native script across a batch of OK/NG (or unlabeled) images, returning a Confusion Matrix (TP/TN/FP/FN, accuracy, precision, recall, F1, overkill_rate, escape_rate), latency stats (avg/p95/max ms), per-image run_ids, and worst_cases (FN/FP) ready to open in uiMode='review'. metricOutput can be a declared numeric tuple output or a region/xld output (counted via _objects).")]
+    public Task<CallToolResult> RunBatch(string sessionId, string scriptVersionId, string imageInputName,
+        BatchItem[] items, Output[] outputs, string metricOutput, BatchRunner batchRunner,
+        double ngThreshold = 1, string ngDirection = "gte", InputBinding[]? extraInputs = null,
+        SelectionUse[]? selections = null, JsonElement? parameters = null, int timeoutSeconds = 120,
+        int maxParallelism = 2, string variant = "auto", CancellationToken cancellationToken = default) =>
+        Reply(async () => (object)await batchRunner.RunBatch(sessionId, scriptVersionId, imageInputName, items, outputs,
+            metricOutput, ngThreshold, ngDirection, extraInputs, selections, parameters, timeoutSeconds, maxParallelism,
+            variant, cancellationToken));
+
+    [McpServerTool(Name = "halcon_sweep_parameters")]
+    [Description("Fixed-script parameter grid sweep across an OK/NG dataset: evaluates every Cartesian combination of axes without editing script source, computes the Confusion Matrix and latency per candidate, identifies the Pareto frontier (zero escapes -> low overkill -> low latency) and robust plateau neighbors, and recommends the most stable operating point.")]
+    public Task<CallToolResult> SweepParameters(string sessionId, string scriptVersionId, string imageInputName,
+        BatchItem[] items, Output[] outputs, string metricOutput, ParameterSweepAxis[] axes, BatchRunner batchRunner,
+        double ngThreshold = 1, string ngDirection = "gte", InputBinding[]? extraInputs = null,
+        SelectionUse[]? selections = null, JsonElement? baseParameters = null, int timeoutSeconds = 120,
+        int maxParallelism = 2, int maxCombinations = 36, string variant = "auto", CancellationToken cancellationToken = default) =>
+        Reply(async () => (object)await batchRunner.SweepParameters(sessionId, scriptVersionId, imageInputName, items, outputs,
+            metricOutput, axes, ngThreshold, ngDirection, extraInputs, selections, baseParameters, timeoutSeconds,
+            maxParallelism, maxCombinations, variant, cancellationToken));
+
     [McpServerTool(Name = "halcon_list_ui_modes", ReadOnly = true)]
     [Description("List all registered interactive UI modes (single, filmstrip, split, pairs, stack, and future modes) with guidance on when the AI should choose each mode for halcon_request_interaction.")]
     public CallToolResult ListUiModes() => Reply(() => new { modes = UiModeRegistry.All });
@@ -218,6 +240,23 @@ public sealed partial class Tools
             var result = Result(projects.Image(sessionId, imageId));
             result.Content.Add(ImageContentBlock.FromBytes(
                 await File.ReadAllBytesAsync(projects.Preview(sessionId, imageId)), "image/png"));
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_crop_patch", ReadOnly = true)]
+    [Description("Extract a 1:1 native-resolution PNG crop (plus min/max/mean/std gray stats) from an original task image without downscaling small defects. Ideal for inspecting tiny defects on large (4K/16K/32K+ XL) images or verifying suspect bounding boxes before judging FP/FN. Respects local_only.")]
+    public async Task<CallToolResult> CropPatch(string sessionId, string imageId,
+        double row1, double column1, double row2, double column2,
+        int maxSide = 1600, bool enhanceContrast = false, CancellationToken cancellationToken = default)
+    {
+        return await Reply(async () =>
+        {
+            if (projects.Require(sessionId).PreviewPolicy == "local_only")
+                throw new PluginException("preview_forbidden", "This task permits images only in the local browser.");
+            var (info, path) = await projects.CropPatch(sessionId, imageId, row1, column1, row2, column2, maxSide, enhanceContrast, cancellationToken);
+            var result = Result(info);
+            result.Content.Add(ImageContentBlock.FromBytes(await File.ReadAllBytesAsync(path, cancellationToken), "image/png"));
             return result;
         });
     }

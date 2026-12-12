@@ -127,6 +127,7 @@ internal static class Program
             return job.Kind switch
             {
                 "inspect" => new("completed", Data: Inspect(job.Image!, createPreview: job.Preview)),
+                "crop" => new("completed", Data: CropPatch(job.Image!, job.Crop ?? throw new PluginException("invalid_crop", "Crop specification is required."))),
                 "probe" => Probe(job),
                 "script" => RunScript(job),
                 "prepare" => PrepareOnly(job),
@@ -176,7 +177,96 @@ internal static class Program
         }
     }
 
-    static void WritePreview(HObject image, string type, int channels, string filename = "preview.png")
+    static object CropPatch(string filename, CropSpec spec, string outputFile = "crop.png")
+    {
+        HOperatorSet.ReadImage(out var input, Contract.Leaf(filename));
+        using (input)
+        {
+            HOperatorSet.SelectObj(input, out var image, 1);
+            using (image)
+            {
+                HOperatorSet.GetImageSize(image, out var width, out var height);
+                HOperatorSet.GetImageType(image, out var type);
+                HOperatorSet.CountChannels(image, out var channels);
+                using (width)
+                using (height)
+                using (type)
+                using (channels)
+                {
+                    int w = width.I, h = height.I;
+                    int r1 = Math.Clamp((int)Math.Floor(Math.Min(spec.Row1, spec.Row2)), 0, Math.Max(0, h - 1));
+                    int c1 = Math.Clamp((int)Math.Floor(Math.Min(spec.Column1, spec.Column2)), 0, Math.Max(0, w - 1));
+                    int r2 = Math.Clamp((int)Math.Ceiling(Math.Max(spec.Row1, spec.Row2)), r1, Math.Max(0, h - 1));
+                    int c2 = Math.Clamp((int)Math.Ceiling(Math.Max(spec.Column1, spec.Column2)), c1, Math.Max(0, w - 1));
+                    int cropW = Math.Max(1, c2 - c1 + 1);
+                    int cropH = Math.Max(1, r2 - r1 + 1);
+                    int maxSide = Math.Clamp(spec.MaxSide, 64, 4096);
+
+                    HOperatorSet.CropRectangle1(image, out var cropped, r1, c1, r2, c2);
+                    using (cropped)
+                    {
+                        double? minGray = null, maxGray = null, meanGray = null, stdGray = null;
+                        try
+                        {
+                            HObject? statsImage = null;
+                            try
+                            {
+                                HObject target = cropped;
+                                if (channels.I > 1)
+                                {
+                                    HOperatorSet.AccessChannel(cropped, out statsImage, 1);
+                                    target = statsImage;
+                                }
+                                if (type.S != "complex")
+                                {
+                                    HOperatorSet.GetDomain(target, out var domain);
+                                    using (domain)
+                                    {
+                                        HOperatorSet.MinMaxGray(domain, target, 0, out var gMin, out var gMax, out var gRange);
+                                        HOperatorSet.Intensity(domain, target, out var gMean, out var gStd);
+                                        using (gMin) using (gMax) using (gRange) using (gMean) using (gStd)
+                                        {
+                                            if (gMin.Length > 0) minGray = Math.Round(gMin.D, 3);
+                                            if (gMax.Length > 0) maxGray = Math.Round(gMax.D, 3);
+                                            if (gMean.Length > 0) meanGray = Math.Round(gMean.D, 3);
+                                            if (gStd.Length > 0) stdGray = Math.Round(gStd.D, 3);
+                                        }
+                                    }
+                                }
+                            }
+                            finally { statsImage?.Dispose(); }
+                        }
+                        catch { /* Best-effort radiometric stats. */ }
+
+                        double scale = Math.Min(1.0, (double)maxSide / Math.Max(cropW, cropH));
+                        int outW = Math.Max(1, (int)Math.Round(cropW * scale));
+                        int outH = Math.Max(1, (int)Math.Round(cropH * scale));
+                        if (outW == cropW && outH == cropH)
+                        {
+                            WritePreview(cropped, type.S, channels.I, outputFile, spec.EnhanceContrast);
+                        }
+                        else
+                        {
+                            HOperatorSet.ZoomImageSize(cropped, out var resized, outW, outH, "constant");
+                            using (resized) WritePreview(resized, type.S, channels.I, outputFile, spec.EnhanceContrast);
+                        }
+                        return new
+                        {
+                            ImageWidth = w, ImageHeight = h,
+                            Row1 = r1, Column1 = c1, Row2 = r2, Column2 = c2,
+                            OutputWidth = outW, OutputHeight = outH,
+                            Scale = Math.Round(scale, 4),
+                            PixelType = type.S, Channels = channels.I,
+                            MinGray = minGray, MaxGray = maxGray, MeanGray = meanGray, StdGray = stdGray,
+                            EnhanceContrast = spec.EnhanceContrast
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    static void WritePreview(HObject image, string type, int channels, string filename = "preview.png", bool enhanceContrast = false)
     {
         HObject? firstChannel = null;
         HObject? magnitude = null;
@@ -193,7 +283,7 @@ internal static class Program
                 HOperatorSet.ComplexToReal(image, out magnitude, out var imaginary); imaginary.Dispose();
                 image = magnitude;
             }
-            if (type != "byte")
+            if (type != "byte" || enhanceContrast)
             {
                 HOperatorSet.ScaleImageMax(image, out mapped);
                 image = mapped;
@@ -403,6 +493,11 @@ internal static class Program
                 HOperatorSet.ReadObject(out var geometry, Contract.Leaf(file));
                 using (geometry)
                 {
+                    HOperatorSet.CountObj(geometry, out var objCount);
+                    using (objCount)
+                    {
+                        if (objCount.I == 0) continue;
+                    }
                     HObject painted;
                     if (kind == "xld")
                     {

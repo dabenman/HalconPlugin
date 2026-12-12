@@ -219,4 +219,7 @@ body.ui-mode-pairs .drawing-tools { display:none; }
 .review-box.fp:hover rect { fill:rgba(239,68,68,.28); }
 .review-box-label.fp { fill:#fecaca; text-decoration:line-through; }
 .ui-mode-review .selection-shape { stroke:#f59e0b; fill:rgba(245,158,11,.18); }
+.hd-badge { display:inline-flex; align-items:center; padding:2px 6px; margin-left:4px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.03em; background:#065f46; color:#d1fae5; border:1px solid #10b981; }
+.hd-badge[data-loading="true"] { background:#1e3a5f; color:#bae6fd; border-color:#38bdf8; }
+
 

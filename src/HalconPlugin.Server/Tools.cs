@@ -127,6 +127,17 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
             Content = [new TextContentBlock { Text = "Preview sent to the workbench." }] };
     });
 
+    [McpServerTool(Name = "halcon_ui_crop", ReadOnly = true)]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Returns a 1:1 high-resolution crop tile for Deep-Zoom in authorized MCP App views.")]
+    public Task<CallToolResult> UiCrop(string viewToken, string imageId, double row1, double column1, double row2, double column2,
+        int maxSide = 1400, CancellationToken cancellationToken = default) => Reply(async () =>
+    {
+        object content = await workbench.AppCrop(workbench.Authorize(viewToken), imageId, row1, column1, row2, column2, maxSide, cancellationToken);
+        return new CallToolResult { Meta = JsonSerializer.SerializeToNode(content, Contract.Json)!.AsObject(),
+            Content = [new TextContentBlock { Text = "HD tile sent to the workbench." }] };
+    });
+
     [McpServerTool(Name = "halcon_ui_upload")]
     [McpAppUi(Visibility = ["app"])]
     [Description("Import original file bytes manually selected in the MCP App workbench.")]

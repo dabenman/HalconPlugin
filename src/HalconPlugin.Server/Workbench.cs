@@ -150,6 +150,17 @@ public sealed class Workbench(Projects projects, TaskWorkspace tasks, IServer se
             mime_type = "image/png", info };
     }
 
+    public async Task<object> AppCrop(string session, string image, double row1, double column1, double row2, double column2,
+        int maxSide = 1400, CancellationToken cancellation = default)
+    {
+        string policy = projects.Require(session).PreviewPolicy;
+        if (policy == "local_only")
+            throw new PluginException("preview_forbidden", "This session shows images only in the local browser workbench.");
+        var (info, path) = await projects.CropPatch(session, image, row1, column1, row2, column2, maxSide, false, cancellation);
+        return new { image = Convert.ToBase64String(await File.ReadAllBytesAsync(path, cancellation)),
+            mime_type = "image/png", info };
+    }
+
     public static void Map(WebApplication app)
     {
         app.Use(async (context, next) =>
@@ -193,6 +204,14 @@ public sealed class Workbench(Projects projects, TaskWorkspace tasks, IServer se
             string session = workbench.Authorize(Token(context), browser: true);
             await projects.EnsurePreview(session, image);
             return Results.File(projects.Preview(session, image), "image/png");
+        });
+        app.MapGet("/api/crop/{image}", async (string image, double row1, double col1, double row2, double col2, int? maxSide,
+            HttpContext context, Workbench workbench, Projects projects) =>
+        {
+            string session = workbench.Authorize(Token(context), browser: true);
+            var (info, path) = await projects.CropPatch(session, image, row1, col1, row2, col2, maxSide ?? 1400, false, context.RequestAborted);
+            context.Response.Headers["X-Halcon-Crop-Rect"] = $"{info.Row1},{info.Column1},{info.Row2},{info.Column2}";
+            return Results.File(path, "image/png");
         });
         app.MapPost("/api/action/{action}", (string action, JsonElement body, HttpContext context, Workbench workbench) =>
             Results.Json(workbench.Dispatch(Token(context), action, body, browser: true), Contract.Json));

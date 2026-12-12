@@ -176,6 +176,83 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         store.Put(session, "image", imageId, image with { PreviewWidth = data.GetProperty("preview_width").GetInt32(), PreviewHeight = data.GetProperty("preview_height").GetInt32() });
     }
 
+    public async Task<(CropPatchInfo Info, string Path)> CropPatch(string session, string imageId,
+        double row1, double column1, double row2, double column2, int maxSide = 1600, bool enhanceContrast = false,
+        CancellationToken cancellation = default)
+    {
+        var image = Image(session, imageId);
+        if (!double.IsFinite(row1) || !double.IsFinite(column1) || !double.IsFinite(row2) || !double.IsFinite(column2))
+            throw new PluginException("invalid_crop", "Crop coordinates must be finite numbers.");
+        int r1 = Math.Clamp((int)Math.Floor(Math.Min(row1, row2)), 0, Math.Max(0, image.Height - 1));
+        int c1 = Math.Clamp((int)Math.Floor(Math.Min(column1, column2)), 0, Math.Max(0, image.Width - 1));
+        int r2 = Math.Clamp((int)Math.Ceiling(Math.Max(row1, row2)), r1, Math.Max(0, image.Height - 1));
+        int c2 = Math.Clamp((int)Math.Ceiling(Math.Max(column1, column2)), c1, Math.Max(0, image.Width - 1));
+        int clampedMax = Math.Clamp(maxSide, 64, 4096);
+
+        string imageFolder = store.ImageDirectory(session, imageId);
+        string cropsDir = Path.Combine(imageFolder, "crops");
+        Directory.CreateDirectory(cropsDir);
+        string key = $"{r1}_{c1}_{r2}_{c2}_{clampedMax}_{(enhanceContrast ? 1 : 0)}";
+        string pngPath = Path.Combine(cropsDir, key + ".png");
+        string metaPath = Path.Combine(cropsDir, key + ".json");
+        if (File.Exists(pngPath) && File.Exists(metaPath))
+        {
+            try { return (Contract.Read<CropPatchInfo>(metaPath), pngPath); }
+            catch { /* Re-render if cache metadata is corrupt. */ }
+        }
+
+        string tempDir = Path.Combine(cropsDir, "tmp_" + Contract.Id());
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string origName = OriginalName(image.Name);
+            string origSrc = Path.Combine(imageFolder, origName);
+            string origDst = Path.Combine(tempDir, origName);
+            try { File.CreateSymbolicLink(origDst, origSrc); }
+            catch { File.Copy(origSrc, origDst, overwrite: true); }
+
+            var spec = new CropSpec(r1, c1, r2, c2, clampedMax, enhanceContrast);
+            string variant = image.RequiresXl && WorkerClient.HasXlWorker ? "xl" : "standard";
+            var job = new Job(Contract.Version, Contract.Id(), "crop", Image: origName, TimeoutSeconds: 60, Variant: variant, Crop: spec);
+            var result = await workers.Execute(job, tempDir, cancellation);
+            if (result.State != "completed" && variant == "standard" && WorkerClient.HasXlWorker && WorkerClient.IsXlRequiredError(result))
+                result = await workers.Execute(job with { Variant = "xl" }, tempDir, cancellation);
+            if (result.State != "completed")
+                throw new PluginException(result.Code ?? "crop_failed", result.Message ?? "Could not crop this image region.");
+
+            var data = (JsonElement)result.Data!;
+            static double? OptDouble(JsonElement el, string prop) =>
+                el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+            var info = new CropPatchInfo(
+                imageId,
+                data.GetProperty("image_width").GetInt32(),
+                data.GetProperty("image_height").GetInt32(),
+                data.GetProperty("row1").GetInt32(),
+                data.GetProperty("column1").GetInt32(),
+                data.GetProperty("row2").GetInt32(),
+                data.GetProperty("column2").GetInt32(),
+                data.GetProperty("output_width").GetInt32(),
+                data.GetProperty("output_height").GetInt32(),
+                data.GetProperty("scale").GetDouble(),
+                data.GetProperty("pixel_type").GetString()!,
+                data.GetProperty("channels").GetInt32(),
+                OptDouble(data, "min_gray"),
+                OptDouble(data, "max_gray"),
+                OptDouble(data, "mean_gray"),
+                OptDouble(data, "std_gray"),
+                enhanceContrast);
+
+            string produced = Path.Combine(tempDir, "crop.png");
+            File.Copy(produced, pngPath, overwrite: true);
+            Contract.Write(metaPath, info);
+            return (info, pngPath);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     public Roi SaveRoi(string session, RoiEdit edit)
     {
         lock (gate)

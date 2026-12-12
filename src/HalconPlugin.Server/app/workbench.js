@@ -683,6 +683,7 @@ async function switchImage(imageId) {
 }
 async function showImage() {
     const image = currentImage(), version = ++imageVersion, token = state.token;
+    clearHdTile();
     state.imageReady = false;
     scene.setAttribute("aria-busy", "true");
     document.querySelectorAll("button[data-mode]").forEach(b => b.disabled = b.dataset.mode !== "pan");
@@ -769,10 +770,78 @@ function edited(g) {
     if (!guided()) $("roiActions").hidden = false;
     form(bounded); draw();
 }
+let hdTileTimer = null, hdTileSeq = 0, hdTileUrl = null;
+function clearHdTile() {
+    if (hdTileTimer) { clearTimeout(hdTileTimer); hdTileTimer = null; }
+    ++hdTileSeq;
+    const tile = $("hdTile"), badge = $("hdBadge");
+    if (tile) { tile.removeAttribute("href"); tile.hidden = true; }
+    if (badge) { badge.hidden = true; badge.dataset.loading = "false"; }
+    if (hdTileUrl?.startsWith("blob:")) { URL.revokeObjectURL(hdTileUrl); hdTileUrl = null; }
+}
+function scheduleHdTile() {
+    const image = currentImage();
+    const tile = $("hdTile"), badge = $("hdBadge");
+    if (!image || !tile || !state.imageReady || !state.token) { clearHdTile(); return; }
+    const pw = image.preview_width || image.width, ph = image.preview_height || image.height;
+    const isDownscaled = image.width > pw + 1 || image.height > ph + 1;
+    const previewRatio = Math.min(pw / image.width, ph / image.height);
+    if (!isDownscaled || state.scale <= previewRatio * 1.35) { clearHdTile(); return; }
+    if (embedded && state.task?.session?.preview_policy === "local_only") { clearHdTile(); return; }
+    if (hdTileTimer) clearTimeout(hdTileTimer);
+    const vw = scene.clientWidth, vh = scene.clientHeight;
+    if (vw <= 0 || vh <= 0) return;
+    if (badge) { badge.hidden = false; badge.dataset.loading = "true"; badge.textContent = "HD…"; }
+    const capturedVersion = imageVersion, capturedImageId = image.id, capturedToken = state.token;
+    hdTileTimer = setTimeout(async () => {
+        const seq = ++hdTileSeq;
+        const margin = 0.08;
+        const c1 = Math.max(0, Math.floor((0 - state.offset.x) / state.scale - (vw / state.scale) * margin));
+        const r1 = Math.max(0, Math.floor((0 - state.offset.y) / state.scale - (vh / state.scale) * margin));
+        const c2 = Math.min(image.width - 1, Math.ceil((vw - state.offset.x) / state.scale + (vw / state.scale) * margin));
+        const r2 = Math.min(image.height - 1, Math.ceil((vh - state.offset.y) / state.scale + (vh / state.scale) * margin));
+        if (c2 <= c1 || r2 <= r1) return;
+        const maxSide = Math.min(1800, Math.max(800, Math.ceil(Math.max(vw, vh) * (window.devicePixelRatio || 1))));
+        try {
+            let nextUrl = null, tr1 = r1, tc1 = c1, tr2 = r2, tc2 = c2, scaleInfo = 1;
+            if (embedded) {
+                const res = await tool("halcon_ui_crop", { imageId: capturedImageId, row1: r1, column1: c1, row2: r2, column2: c2, maxSide }, capturedToken);
+                const meta = res._meta;
+                if (!meta?.image) return;
+                nextUrl = `data:${meta.mime_type || "image/png"};base64,${meta.image}`;
+                if (meta.info) { tr1 = meta.info.row1; tc1 = meta.info.column1; tr2 = meta.info.row2; tc2 = meta.info.column2; scaleInfo = meta.info.scale ?? 1; }
+            } else {
+                const resp = await fetch(`/api/crop/${encodeURIComponent(capturedImageId)}?row1=${r1}&col1=${c1}&row2=${r2}&col2=${c2}&maxSide=${maxSide}`,
+                    { headers: { "X-Halcon-View": capturedToken } });
+                if (!resp.ok) return;
+                const rect = (resp.headers.get("X-Halcon-Crop-Rect") || "").split(",").map(Number);
+                if (rect.length === 4 && rect.every(Number.isFinite)) [tr1, tc1, tr2, tc2] = rect;
+                nextUrl = URL.createObjectURL(await resp.blob());
+            }
+            if (seq !== hdTileSeq || capturedVersion !== imageVersion || capturedImageId !== state.imageId) {
+                if (nextUrl?.startsWith("blob:")) URL.revokeObjectURL(nextUrl);
+                return;
+            }
+            if (hdTileUrl?.startsWith("blob:")) URL.revokeObjectURL(hdTileUrl);
+            hdTileUrl = nextUrl;
+            tile.setAttribute("href", nextUrl);
+            tile.setAttribute("x", tc1);
+            tile.setAttribute("y", tr1);
+            tile.setAttribute("width", Math.max(1, tc2 - tc1 + 1));
+            tile.setAttribute("height", Math.max(1, tr2 - tr1 + 1));
+            tile.setAttribute("preserveAspectRatio", "none");
+            tile.hidden = false;
+            if (badge) { badge.hidden = false; badge.dataset.loading = "false"; badge.textContent = scaleInfo >= 0.99 ? "HD 1:1" : "HD"; }
+        } catch {
+            if (seq === hdTileSeq && badge) { badge.hidden = true; badge.dataset.loading = "false"; }
+        }
+    }, 220);
+}
 function transform() {
     $("world").setAttribute("transform", "translate(" + state.offset.x + " " + state.offset.y + ") scale(" + state.scale + ")");
     draw();
     modeController().onTransform?.(modeCtx);
+    scheduleHdTile();
 }
 function syncZoom() {
     $("zoom").querySelector("[data-dynamic]")?.remove();
