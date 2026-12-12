@@ -51,6 +51,7 @@ $ClaudeUiPermissions = @(
     'mcp__halcon__halcon_ui_action',
     'mcp__halcon__halcon_ui_preview',
     'mcp__halcon__halcon_ui_crop',
+    'mcp__halcon__halcon_ui_pixel',
     'mcp__halcon__halcon_ui_colormap',
     'mcp__halcon__halcon_ui_line_profile',
     'mcp__halcon__halcon_ui_upload',

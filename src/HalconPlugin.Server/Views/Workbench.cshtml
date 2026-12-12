@@ -35,7 +35,7 @@
       <div class="zoom">
         <button id="fit" type="button" data-i18n="fit">Fit</button>
         <button id="zoomOut" type="button" data-i18n-aria="zoomOut" aria-label="Zoom out">−</button>
-        <select id="zoom" data-i18n-aria="zoomSelect" aria-label="Zoom level"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select>
+        <select id="zoom" data-i18n-aria="zoomSelect" aria-label="Zoom level"><option value="0.25">25%</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option><option value="8">800%</option><option value="16">1600%</option><option value="32">3200%</option></select>
         <button id="zoomIn" type="button" data-i18n-aria="zoomIn" aria-label="Zoom in">＋</button>
         <span id="hdBadge" class="hd-badge" hidden>HD 1:1</span>
       </div>
@@ -83,7 +83,7 @@
       <div id="primaryPane" class="primary-pane">
         <div id="primaryPaneHead" class="pane-head" hidden><span id="primaryPaneTitle"></span><span id="primaryPaneMeta" class="muted"></span></div>
         <div id="viewport">
-          <svg id="scene" tabindex="0" role="img" data-i18n-aria="sceneAria" aria-label="Image and editable selections, arrow keys to pan, +/- to zoom"><g id="world"><image id="pixels"></image><image id="hdTile" style="pointer-events:none" hidden></image><image id="blendPixels" opacity="0"></image><g id="rois"></g><g id="draft"></g><g id="handles"></g></g></svg>
+          <svg id="scene" tabindex="0" role="img" data-i18n-aria="sceneAria" aria-label="Image and editable selections, arrow keys to pan, +/- to zoom"><g id="world"><image id="pixels"></image><image id="hdTile" style="pointer-events:none;display:none"></image><image id="blendPixels" opacity="0"></image><g id="pixelGrid" style="pointer-events:none"></g><g id="rois"></g><g id="draft"></g><g id="handles"></g></g></svg>
           <div id="empty"><p id="emptyText" data-i18n="preparingImage">Preparing image…</p><div class="empty-actions"><button id="emptyOpenBrowser" class="primary" type="button" data-i18n="openEditorInBrowser" hidden>Open editor in browser</button><button id="retryImage" type="button" data-i18n="retryImage" hidden>Reload image</button></div><a id="emptyBrowserLink" class="muted" target="_blank" rel="noopener" hidden></a></div>
         </div>
       </div>

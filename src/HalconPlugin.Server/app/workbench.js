@@ -686,6 +686,7 @@ async function switchImage(imageId) {
 async function showImage() {
     const image = currentImage(), version = ++imageVersion, token = state.token;
     clearHdTile();
+    clearPixelData();
     state.imageReady = false;
     scene.setAttribute("aria-busy", "true");
     document.querySelectorAll("button[data-mode]").forEach(b => b.disabled = b.dataset.mode !== "pan");
@@ -710,6 +711,10 @@ async function showImage() {
         $("pixels").setAttribute("width", image.width);
         $("pixels").setAttribute("height", image.height);
         $("pixels").setAttribute("preserveAspectRatio", "none");
+        if (image.pixel_type === "byte" && image.channels <= 3 &&
+            image.width === (image.preview_width || image.width) && image.height === (image.preview_height || image.height)) {
+            captureCanvasBuffer(previewUrl, 0, 0, image.width, image.height, image.id, version);
+        }
         const isHeightMap = ["uint2", "int2", "int4", "real"].includes(image.pixel_type);
         if ($("colormapBar")) $("colormapBar").hidden = !isHeightMap;
         $("empty").hidden = true;
@@ -775,11 +780,37 @@ function edited(g) {
     form(bounded); draw();
 }
 let hdTileTimer = null, hdTileSeq = 0, hdTileUrl = null;
+let pixelBuffer = null, nativePatch = null, pixelPatchTimer = null, pixelPatchSeq = 0;
+let lastPointerPoint = null;
+function clearPixelData() {
+    if (pixelPatchTimer) { clearTimeout(pixelPatchTimer); pixelPatchTimer = null; }
+    ++pixelPatchSeq;
+    pixelBuffer = null;
+    nativePatch = null;
+    lastPointerPoint = null;
+}
+function captureCanvasBuffer(url, x, y, expectedW, expectedH, imageId, version) {
+    if (!url || expectedW <= 0 || expectedH <= 0 || expectedW * expectedH > 16_000_000) return;
+    const loader = new Image();
+    loader.onload = () => {
+        if (version !== imageVersion || imageId !== state.imageId) return;
+        const w = loader.naturalWidth, h = loader.naturalHeight;
+        if (w !== expectedW || h !== expectedH) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return;
+        ctx.drawImage(loader, 0, 0);
+        pixelBuffer = { imageId, x, y, width: w, height: h, data: ctx.getImageData(0, 0, w, h).data };
+        if (lastPointerPoint) updatePointerReadout(lastPointerPoint);
+    };
+    loader.src = url;
+}
 function clearHdTile() {
     if (hdTileTimer) { clearTimeout(hdTileTimer); hdTileTimer = null; }
     ++hdTileSeq;
     const tile = $("hdTile"), badge = $("hdBadge");
-    if (tile) { tile.removeAttribute("href"); tile.hidden = true; }
+    if (tile) { tile.removeAttribute("href"); tile.style.display = "none"; }
     if (badge) { badge.hidden = true; badge.dataset.loading = "false"; }
     if (hdTileUrl?.startsWith("blob:")) { URL.revokeObjectURL(hdTileUrl); hdTileUrl = null; }
 }
@@ -790,7 +821,7 @@ function scheduleHdTile() {
     const pw = image.preview_width || image.width, ph = image.preview_height || image.height;
     const isDownscaled = image.width > pw + 1 || image.height > ph + 1;
     const previewRatio = Math.min(pw / image.width, ph / image.height);
-    if (!isDownscaled || state.scale <= previewRatio * 1.35) { clearHdTile(); return; }
+    if (!isDownscaled || state.scale <= previewRatio * 1.15) { clearHdTile(); return; }
     if (embedded && state.task?.session?.preview_policy === "local_only") { clearHdTile(); return; }
     if (hdTileTimer) clearTimeout(hdTileTimer);
     const vw = scene.clientWidth, vh = scene.clientHeight;
@@ -805,7 +836,11 @@ function scheduleHdTile() {
         const c2 = Math.min(image.width - 1, Math.ceil((vw - state.offset.x) / state.scale + (vw / state.scale) * margin));
         const r2 = Math.min(image.height - 1, Math.ceil((vh - state.offset.y) / state.scale + (vh / state.scale) * margin));
         if (c2 <= c1 || r2 <= r1) return;
-        const maxSide = Math.min(1800, Math.max(800, Math.ceil(Math.max(vw, vh) * (window.devicePixelRatio || 1))));
+        const cropW = c2 - c1 + 1, cropH = r2 - r1 + 1;
+        const dprMax = Math.ceil(Math.max(vw, vh) * (window.devicePixelRatio || 1));
+        const maxSide = Math.max(cropW, cropH) <= 2048
+            ? Math.max(2048, Math.min(4096, dprMax))
+            : Math.min(2048, Math.max(800, dprMax));
         try {
             let nextUrl = null, tr1 = r1, tc1 = c1, tr2 = r2, tc2 = c2, scaleInfo = 1;
             if (embedded) {
@@ -828,22 +863,113 @@ function scheduleHdTile() {
             }
             if (hdTileUrl?.startsWith("blob:")) URL.revokeObjectURL(hdTileUrl);
             hdTileUrl = nextUrl;
+            const tileW = Math.max(1, tc2 - tc1 + 1), tileH = Math.max(1, tr2 - tr1 + 1);
+            if (!embedded) scaleInfo = Math.min(1, maxSide / Math.max(tileW, tileH));
+            else scaleInfo = Math.max(cropW, cropH) <= maxSide ? 1 : scaleInfo;
             tile.setAttribute("href", nextUrl);
             tile.setAttribute("x", tc1);
             tile.setAttribute("y", tr1);
-            tile.setAttribute("width", Math.max(1, tc2 - tc1 + 1));
-            tile.setAttribute("height", Math.max(1, tr2 - tr1 + 1));
+            tile.setAttribute("width", tileW);
+            tile.setAttribute("height", tileH);
             tile.setAttribute("preserveAspectRatio", "none");
-            tile.hidden = false;
-            if (badge) { badge.hidden = false; badge.dataset.loading = "false"; badge.textContent = scaleInfo >= 0.99 ? "HD 1:1" : "HD"; }
+            tile.style.display = "";
+            if (scaleInfo >= 0.999 && image.pixel_type === "byte" && image.channels <= 3) {
+                captureCanvasBuffer(nextUrl, tc1, tr1, tileW, tileH, capturedImageId, capturedVersion);
+            }
+            if (badge) { badge.hidden = false; badge.dataset.loading = "false"; badge.textContent = scaleInfo >= 0.999 ? "HD 1:1" : "HD"; }
         } catch {
             if (seq === hdTileSeq && badge) { badge.hidden = true; badge.dataset.loading = "false"; }
         }
-    }, 220);
+    }, 120);
+}
+function drawPixelGrid() {
+    const grid = $("pixelGrid");
+    if (!grid) return;
+    const image = currentImage();
+    if (!image || !state.imageReady || state.scale < 8 || !scene.clientWidth || !scene.clientHeight) {
+        if (grid.childNodes.length) grid.replaceChildren();
+        return;
+    }
+    const xStart = Math.max(0, Math.floor((0 - state.offset.x) / state.scale));
+    const xEnd = Math.min(image.width, Math.ceil((scene.clientWidth - state.offset.x) / state.scale));
+    const yStart = Math.max(0, Math.floor((0 - state.offset.y) / state.scale));
+    const yEnd = Math.min(image.height, Math.ceil((scene.clientHeight - state.offset.y) / state.scale));
+    if ((xEnd - xStart) > 300 || (yEnd - yStart) > 300) {
+        if (grid.childNodes.length) grid.replaceChildren();
+        return;
+    }
+    const frag = document.createDocumentFragment();
+    for (let x = xStart; x <= xEnd; x++)
+        frag.append(create("line", { x1: x, y1: yStart, x2: x, y2: yEnd }));
+    for (let y = yStart; y <= yEnd; y++)
+        frag.append(create("line", { x1: xStart, y1: y, x2: xEnd, y2: y }));
+    grid.replaceChildren(frag);
+}
+function formatPixelReadout(row, col, image, chVals) {
+    if (!chVals || !chVals.length) return `row ${row} · col ${col}`;
+    if (image.channels === 1 && image.pixel_type === "byte") return `row ${row} · col ${col} · G ${chVals[0]}`;
+    if (image.channels === 1) return `row ${row} · col ${col} · ch1 ${chVals[0]}`;
+    if (image.channels === 3 && image.pixel_type === "byte" && chVals.length >= 3)
+        return `row ${row} · col ${col} · R ${chVals[0]} G ${chVals[1]} B ${chVals[2]}`;
+    return `row ${row} · col ${col} · ` + chVals.map((v, i) => `ch${i + 1} ${v}`).join(" ");
+}
+function scheduleNativePixelPatch(image, r, c) {
+    if (pixelPatchTimer) clearTimeout(pixelPatchTimer);
+    if (embedded && state.task?.session?.preview_policy === "local_only") return;
+    const capturedVersion = imageVersion, capturedImageId = image.id, capturedToken = state.token;
+    pixelPatchTimer = setTimeout(async () => {
+        const seq = ++pixelPatchSeq;
+        try {
+            let patch;
+            if (embedded) {
+                patch = (await tool("halcon_ui_pixel", { imageId: capturedImageId, row: r, column: c, radius: 16 }, capturedToken)).structuredContent;
+            } else {
+                const resp = await fetch(`/api/pixel/${encodeURIComponent(capturedImageId)}?row=${r}&col=${c}&radius=16`,
+                    { headers: { "X-Halcon-View": capturedToken } });
+                if (!resp.ok) return;
+                patch = await resp.json();
+            }
+            if (seq !== pixelPatchSeq || capturedVersion !== imageVersion || capturedImageId !== state.imageId) return;
+            nativePatch = { imageId: capturedImageId, ...patch };
+            if (lastPointerPoint) updatePointerReadout(lastPointerPoint, true);
+        } catch { }
+    }, 90);
+}
+function updatePointerReadout(point, fromPatchCallback = false) {
+    const image = currentImage();
+    if (!image || !state.imageReady) {
+        $("pointer").textContent = "row " + point.row.toFixed(1) + " · col " + point.column.toFixed(1);
+        return;
+    }
+    const r = Math.floor(point.row), c = Math.floor(point.column);
+    if (r < 0 || r >= image.height || c < 0 || c >= image.width) {
+        $("pointer").textContent = "row " + point.row.toFixed(1) + " · col " + point.column.toFixed(1);
+        return;
+    }
+    if (pixelBuffer && pixelBuffer.imageId === image.id &&
+        c >= pixelBuffer.x && c < pixelBuffer.x + pixelBuffer.width &&
+        r >= pixelBuffer.y && r < pixelBuffer.y + pixelBuffer.height) {
+        const idx = ((r - pixelBuffer.y) * pixelBuffer.width + (c - pixelBuffer.x)) * 4;
+        const d = pixelBuffer.data;
+        const vals = image.channels === 1 ? [d[idx]] : [d[idx], d[idx + 1], d[idx + 2]];
+        $("pointer").textContent = formatPixelReadout(r, c, image, vals);
+        return;
+    }
+    if (nativePatch && nativePatch.imageId === image.id &&
+        r >= nativePatch.row1 && r <= nativePatch.row2 &&
+        c >= nativePatch.col1 && c <= nativePatch.col2) {
+        const offset = (r - nativePatch.row1) * nativePatch.width + (c - nativePatch.col1);
+        const vals = (nativePatch.values ?? []).map(arr => arr[offset]);
+        $("pointer").textContent = formatPixelReadout(r, c, image, vals);
+        return;
+    }
+    $("pointer").textContent = `row ${r} · col ${c}`;
+    if (!fromPatchCallback) scheduleNativePixelPatch(image, r, c);
 }
 function transform() {
     $("world").setAttribute("transform", "translate(" + state.offset.x + " " + state.offset.y + ") scale(" + state.scale + ")");
     draw();
+    drawPixelGrid();
     modeController().onTransform?.(modeCtx);
     scheduleHdTile();
 }
@@ -1177,7 +1303,7 @@ document.querySelectorAll(".lang-switch button[data-lang]").forEach(button => {
 });
 $("fit").onclick = fit;
 $("zoomOut").onclick = () => { if (state.imageReady) zoom(Math.max(.05, state.scale / 1.2)); };
-$("zoomIn").onclick = () => { if (state.imageReady) zoom(Math.min(12, state.scale * 1.2)); };
+$("zoomIn").onclick = () => { if (state.imageReady) zoom(Math.min(64, state.scale * 1.2)); };
 $("zoom").onchange = () => zoom(Number($("zoom").value));
 $("imageList").onchange = edit(async () => { await saveCurrent(); reset(); setMode("pan"); state.imageId = $("imageList").value; await showImage(); });
 $("useImage").onchange = () => $("useImage").checked ? state.chosenImages.add(state.imageId) : state.chosenImages.delete(state.imageId);
@@ -1224,7 +1350,7 @@ scene.onwheel = event => {
     if (!currentImage()) return;
     event.preventDefault();
     const p = screenPoint(event);
-    zoom(Math.max(.05, Math.min(12, state.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15))), p.x, p.y);
+    zoom(Math.max(.05, Math.min(64, state.scale * (event.deltaY < 0 ? 1.15 : 1 / 1.15))), p.x, p.y);
 };
 scene.onpointerdown = event => {
     if (!currentImage() || !state.imageReady || event.button !== 0 || state.busy || state.editing) return;
@@ -1249,7 +1375,8 @@ scene.onpointerdown = event => {
 };
 scene.onpointermove = event => {
     const point = project(event);
-    $("pointer").textContent = "row " + point.row.toFixed(1) + " · col " + point.column.toFixed(1);
+    lastPointerPoint = point;
+    updatePointerReadout(point);
     if (!gesture) return;
     if (gesture.kind === "pan") {
         const p = screenPoint(event);
@@ -1298,8 +1425,8 @@ scene.addEventListener("keydown", event => {
     const moves = { ArrowLeft: [32,0], ArrowRight: [-32,0], ArrowUp: [0,32], ArrowDown: [0,-32] };
     if (moves[event.key]) {
         event.preventDefault(); const [x,y] = moves[event.key]; state.offset.x += x; state.offset.y += y; transform();
-    } else if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(state.scale * 1.2); }
-    else if (event.key === "-") { event.preventDefault(); zoom(state.scale / 1.2); }
+    } else if (event.key === "+" || event.key === "=") { event.preventDefault(); zoom(Math.min(64, state.scale * 1.2)); }
+    else if (event.key === "-") { event.preventDefault(); zoom(Math.max(.05, state.scale / 1.2)); }
 });
 addEventListener("keyup", event => { if (event.code === "Space") spaceDown = false; });
 function selectionNames() {

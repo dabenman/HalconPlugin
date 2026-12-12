@@ -240,6 +240,7 @@ internal static class Program
             {
                 "inspect" => new("completed", Data: Inspect(job.Image!, createPreview: job.Preview)),
                 "crop" => new("completed", Data: CropPatch(job.Image!, job.Crop ?? throw new PluginException("invalid_crop", "Crop specification is required."))),
+                "pixel_patch" => new("completed", Data: ReadPixelPatch(job.Image!, job.PixelPatch ?? throw new PluginException("invalid_pixel_patch", "Pixel patch specification is required."))),
                 "line_profile" => new("completed", Data: LineProfile(job.Image!, job.LineProfile ?? throw new PluginException("invalid_profile", "Line profile specification is required."))),
                 "colormap" => new("completed", Data: RenderColormap(job.Image!, job.Colormap ?? new ColormapSpec())),
                 "export_dl_hdict" => new("completed", Data: ExportDlHdict(job.DlExport ?? throw new PluginException("invalid_dl_export", "DL export specification is required."))),
@@ -396,6 +397,92 @@ internal static class Program
                             EnhanceContrast = spec.EnhanceContrast
                         };
                     }
+                }
+            }
+        }
+    }
+
+    static object ReadPixelPatch(string filename, PixelPatchSpec spec)
+    {
+        HOperatorSet.ReadImage(out var input, Contract.Leaf(filename));
+        using (input)
+        {
+            HOperatorSet.SelectObj(input, out var image, 1);
+            using (image)
+            {
+                HOperatorSet.GetImageSize(image, out var width, out var height);
+                HOperatorSet.GetImageType(image, out var type);
+                HOperatorSet.CountChannels(image, out var channels);
+                using (width) using (height) using (type) using (channels)
+                {
+                    int w = width.I, h = height.I, chCount = channels.I;
+                    if (w <= 0 || h <= 0)
+                        throw new PluginException("invalid_image", "Image has empty dimensions.");
+                    int radius = Math.Clamp(spec.Radius, 0, 48);
+                    int centerR = Math.Clamp(spec.Row, 0, h - 1);
+                    int centerC = Math.Clamp(spec.Column, 0, w - 1);
+                    int r1 = Math.Clamp(centerR - radius, 0, h - 1);
+                    int c1 = Math.Clamp(centerC - radius, 0, w - 1);
+                    int r2 = Math.Clamp(centerR + radius, r1, h - 1);
+                    int c2 = Math.Clamp(centerC + radius, c1, w - 1);
+                    int patchW = c2 - c1 + 1;
+                    int patchH = r2 - r1 + 1;
+
+                    int total = patchW * patchH;
+                    int[] rows = new int[total];
+                    int[] cols = new int[total];
+                    int k = 0;
+                    for (int r = r1; r <= r2; r++)
+                        for (int c = c1; c <= c2; c++)
+                        {
+                            rows[k] = r;
+                            cols[k] = c;
+                            k++;
+                        }
+
+                    bool isFloat = type.S is "real" or "complex" or "direction";
+                    double[][] values = new double[chCount][];
+                    using var hRows = new HTuple(rows);
+                    using var hCols = new HTuple(cols);
+
+                    for (int ch = 1; ch <= chCount; ch++)
+                    {
+                        HObject target = image;
+                        HObject? singleCh = null;
+                        try
+                        {
+                            if (chCount > 1)
+                            {
+                                HOperatorSet.AccessChannel(image, out singleCh, ch);
+                                target = singleCh;
+                            }
+                            HOperatorSet.GetGrayval(target, hRows, hCols, out var gVals);
+                            using (gVals)
+                            {
+                                double[] arr = new double[total];
+                                for (int i = 0; i < total; i++)
+                                {
+                                    double v = gVals[i].Type == HTupleType.INTEGER ? gVals[i].I : gVals[i].D;
+                                    arr[i] = isFloat ? Math.Round(v, 4) : v;
+                                }
+                                values[ch - 1] = arr;
+                            }
+                        }
+                        finally { singleCh?.Dispose(); }
+                    }
+
+                    return new
+                    {
+                        row1 = r1,
+                        col1 = c1,
+                        row2 = r2,
+                        col2 = c2,
+                        width = patchW,
+                        height = patchH,
+                        channels = chCount,
+                        pixel_type = type.S,
+                        values
+                    };
                 }
             }
         }

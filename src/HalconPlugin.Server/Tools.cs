@@ -156,6 +156,13 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
         int maxSamples = 512, CancellationToken cancellationToken = default) => Reply(async () =>
         (object)await workbench.AppLineProfile(workbench.Authorize(viewToken), imageId, row1, column1, row2, column2, maxSamples, cancellationToken));
 
+    [McpServerTool(Name = "halcon_ui_pixel", ReadOnly = true)]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Returns exact native multi-channel pixel values around (row, column) for authorized MCP App views.")]
+    public Task<CallToolResult> UiPixelPatch(string viewToken, string imageId, int row, int column, int radius = 16,
+        CancellationToken cancellationToken = default) => Reply(async () =>
+        (object)await workbench.AppPixelPatch(workbench.Authorize(viewToken), imageId, row, column, radius, cancellationToken));
+
     [McpServerTool(Name = "halcon_ui_upload")]
     [McpAppUi(Visibility = ["app"])]
     [Description("Import original file bytes manually selected in the MCP App workbench.")]

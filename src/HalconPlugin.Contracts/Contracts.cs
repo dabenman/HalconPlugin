@@ -175,6 +175,7 @@ public record Output(string Name, string Type, string? OverlayOn = null, string?
 public record ShapeOptions(double MinScore = 0.55, double MaxOverlap = 0.5, int Contrast = 30, int MinContrast = 10, int? DarkThreshold = null);
 public record ModelSnapshot(string Id, string Engine, string ImageId, string RoiId, int Revision, string TrainingKey, bool Stale = false);
 public record CropSpec(double Row1, double Column1, double Row2, double Column2, int MaxSide = 1600, bool EnhanceContrast = false);
+public record PixelPatchSpec(int Row, int Column, int Radius = 16);
 public record LineProfileSpec(double Row1, double Column1, double Row2, double Column2, int MaxSamples = 512);
 public record ColormapSpec(string Map = "turbo", double? ZMin = null, double? ZMax = null, int MaxSide = 1600);
 public record DlBboxSample(double Row1, double Column1, double Row2, double Column2, int LabelId);
@@ -191,7 +192,7 @@ public record Job(int SchemaVersion, string Id, string Kind, string Engine = "hs
     JsonElement? Parameters = null, string[]? Dependencies = null, string? ScriptSha256 = null, int TimeoutSeconds = 120,
     JobInput[]? Inputs = null, SelectionBinding[]? Bindings = null, string? ScriptVersionId = null, bool Preview = true,
     string Variant = "standard", CropSpec? Crop = null, LineProfileSpec? LineProfile = null,
-    ColormapSpec? Colormap = null, DlExportSpec? DlExport = null);
+    ColormapSpec? Colormap = null, DlExportSpec? DlExport = null, PixelPatchSpec? PixelPatch = null);
 public record JobResult(string State, string? Code = null, string? Message = null, object? Data = null,
     string? Algorithm = null, string Verification = "not_evaluated", Artifact[]? Artifacts = null);
 public record Run(string Id, string SessionId, DateTimeOffset Created, Job Input, JobResult Result);

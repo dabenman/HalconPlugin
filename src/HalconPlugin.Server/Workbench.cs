@@ -176,6 +176,14 @@ public sealed class Workbench(Projects projects, TaskWorkspace tasks, IServer se
         double row2, double column2, int maxSamples = 512, CancellationToken cancellation = default) =>
         projects.LineProfile(session, image, row1, column1, row2, column2, maxSamples, cancellation);
 
+    public async Task<JsonElement> AppPixelPatch(string session, string image, int row, int column, int radius = 16,
+        CancellationToken cancellation = default)
+    {
+        if (projects.Require(session).PreviewPolicy == "local_only")
+            throw new PluginException("preview_forbidden", "This session shows images only in the local browser workbench.");
+        return await projects.PixelPatch(session, image, row, column, radius, cancellation);
+    }
+
     public static void Map(WebApplication app)
     {
         app.Use(async (context, next) =>
@@ -240,6 +248,13 @@ public sealed class Workbench(Projects projects, TaskWorkspace tasks, IServer se
         {
             string session = workbench.Authorize(Token(context), browser: true);
             var data = await projects.LineProfile(session, image, row1, col1, row2, col2, maxSamples ?? 512, context.RequestAborted);
+            return Results.Json(data, Contract.Json);
+        });
+        app.MapGet("/api/pixel/{image}", async (string image, int row, int col, int? radius,
+            HttpContext context, Workbench workbench, Projects projects) =>
+        {
+            string session = workbench.Authorize(Token(context), browser: true);
+            var data = await projects.PixelPatch(session, image, row, col, radius ?? 16, context.RequestAborted);
             return Results.Json(data, Contract.Json);
         });
         app.MapPost("/api/action/{action}", (string action, JsonElement body, HttpContext context, Workbench workbench) =>

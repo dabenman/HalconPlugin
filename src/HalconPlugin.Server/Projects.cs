@@ -270,6 +270,22 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         return (JsonElement)result.Data!;
     }
 
+    public async Task<JsonElement> PixelPatch(string session, string imageId, int row, int column, int radius = 16,
+        CancellationToken cancellation = default)
+    {
+        var image = Image(session, imageId);
+        string imageFolder = store.ImageDirectory(session, imageId);
+        string variant = image.RequiresXl && WorkerClient.HasXlWorker ? "xl" : "standard";
+        var job = new Job(Contract.Version, Contract.Id(), "pixel_patch", Image: OriginalName(image.Name),
+            TimeoutSeconds: 60, Variant: variant, PixelPatch: new PixelPatchSpec(row, column, radius));
+        var result = await workers.Execute(job, imageFolder, cancellation);
+        if (result.State != "completed" && variant == "standard" && WorkerClient.HasXlWorker && WorkerClient.IsXlRequiredError(result))
+            result = await workers.Execute(job with { Variant = "xl" }, imageFolder, cancellation);
+        if (result.State != "completed")
+            throw new PluginException(result.Code ?? "pixel_patch_failed", result.Message ?? "Could not read pixel values.");
+        return (JsonElement)result.Data!;
+    }
+
     public async Task<(JsonElement Info, string Path)> RenderColormap(string session, string imageId,
         string map = "turbo", double? zMin = null, double? zMax = null, int maxSide = 1600,
         CancellationToken cancellation = default)
