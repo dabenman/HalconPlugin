@@ -261,6 +261,96 @@ public sealed partial class Tools
         });
     }
 
+    [McpServerTool(Name = "halcon_line_profile", ReadOnly = true)]
+    [Description("Sample a 1D gray-value intensity cross-section along (row1, column1) -> (row2, column2) on an original task image, returning min/max/mean/std, contrast, SNR, and profile samples so AI can choose exact thresholds or filter parameters.")]
+    public Task<CallToolResult> LineProfile(string sessionId, string imageId,
+        double row1, double column1, double row2, double column2, int maxSamples = 512,
+        CancellationToken cancellationToken = default) =>
+        Reply(async () => (object)await projects.LineProfile(sessionId, imageId, row1, column1, row2, column2, maxSamples, cancellationToken));
+
+    [McpServerTool(Name = "halcon_render_colormap", ReadOnly = true)]
+    [Description("Render a pseudo-color (turbo, jet, or gray) PNG preview for a 16-bit/float 3D height map or single-channel image with optional zMin/zMax clamping. Respects local_only.")]
+    public async Task<CallToolResult> RenderColormap(string sessionId, string imageId, string map = "turbo",
+        double? zMin = null, double? zMax = null, int maxSide = 1600, CancellationToken cancellationToken = default)
+    {
+        return await Reply(async () =>
+        {
+            if (projects.Require(sessionId).PreviewPolicy == "local_only")
+                throw new PluginException("preview_forbidden", "This task permits images only in the local browser.");
+            var (info, path) = await projects.RenderColormap(sessionId, imageId, map, zMin, zMax, maxSide, cancellationToken);
+            var result = Result(info);
+            result.Content.Add(ImageContentBlock.FromBytes(await File.ReadAllBytesAsync(path, cancellationToken), "image/png"));
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_profile_script")]
+    [Description("Cycle-time profiler: instruments a saved .hdev or .hscript with per-statement count_seconds timers, runs it in HALCON, and returns per-stage elapsed_ms, share_pct, peak_memory_mb, top bottlenecks, taktBudgetMs pass/fail, and concrete optimization hints.")]
+    public Task<CallToolResult> ProfileScript(string sessionId, string scriptVersionId, Output[] outputs,
+        ScriptAnalysis analysis, InputBinding[]? inputs = null, SelectionUse[]? selections = null,
+        JsonElement? parameters = null, double? taktBudgetMs = null, int timeoutSeconds = 120,
+        string variant = "auto", CancellationToken cancellationToken = default) =>
+        Reply(() => analysis.ProfileScript(sessionId, scriptVersionId, outputs, inputs, selections, parameters,
+            taktBudgetMs, timeoutSeconds, variant, cancellationToken));
+
+    [McpServerTool(Name = "halcon_import_script")]
+    [Description("Import an existing customer .hdev or .hscript file from a local path, auto-detect referenced external dependencies (.shm/.ncm/.hdl/.hdvp/.hobj/.tup/.cal/.json/images), load sibling .hdvp procedures, report missing dependencies, and save it as a versioned script for debugging or refactoring.")]
+    public CallToolResult ImportScript(string sessionId, string path, ScriptAnalysis analysis,
+        string? name = null, bool autoImportDependencies = true) =>
+        Reply(() => analysis.ImportScript(sessionId, path, name, autoImportDependencies));
+
+    [McpServerTool(Name = "halcon_inspect_steps")]
+    [Description("Debug a saved .hdev or .hscript by capturing intermediate iconic variables (region/xld/image) as overlay previews and object counts, so AI can see exactly which pipeline step lost a defect or introduced noise.")]
+    public async Task<CallToolResult> InspectSteps(string sessionId, string scriptVersionId, StepProbe[] probes,
+        ScriptAnalysis analysis, InputBinding[]? inputs = null, SelectionUse[]? selections = null,
+        JsonElement? parameters = null, Output[]? extraOutputs = null, int timeoutSeconds = 120,
+        string variant = "auto", CancellationToken cancellationToken = default)
+    {
+        return await Reply(async () =>
+        {
+            var report = await analysis.InspectSteps(sessionId, scriptVersionId, probes, inputs, selections, parameters,
+                extraOutputs, timeoutSeconds, variant, cancellationToken);
+            var result = Result(report);
+            if (projects.Require(sessionId).PreviewPolicy != "local_only")
+            {
+                var json = result.StructuredContent!.Value;
+                string runId = json.GetProperty("run_id").GetString()!;
+                if (json.TryGetProperty("artifacts", out var arts) && arts.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var art in arts.EnumerateArray())
+                    {
+                        if (art.TryGetProperty("kind", out var k) && k.GetString() == "preview" &&
+                            art.TryGetProperty("name", out var n) && n.GetString() is { } name)
+                        {
+                            var (_, path) = projects.GetArtifact(sessionId, runId, name);
+                            result.Content.Add(ImageContentBlock.FromBytes(await File.ReadAllBytesAsync(path, cancellationToken), "image/png"));
+                        }
+                    }
+                }
+            }
+            return result;
+        });
+    }
+
+    [McpServerTool(Name = "halcon_generate_report")]
+    [Description("Generate a customer-ready HTML and/or Markdown inspection acceptance report embedding overlay previews, Confusion Matrix, latency stats, and parameters.json.")]
+    public CallToolResult GenerateReport(string sessionId, DeliveryExtensions deliveryExt,
+        string? runId = null, string? batchId = null, string? title = null, string format = "both") =>
+        Reply(() => deliveryExt.GenerateReport(sessionId, runId, batchId, title, format));
+
+    [McpServerTool(Name = "halcon_export_integration")]
+    [Description("Package a delivered run into a production C# (.NET 10 HDevEngine / HScriptEngine) integration project ZIP plus an optional encapsulated .hdvp procedure module.")]
+    public CallToolResult ExportIntegration(string sessionId, string runId, DeliveryExtensions deliveryExt,
+        string procedureName = "inspect_frame", bool exportHdvp = true) =>
+        Reply(() => deliveryExt.ExportIntegration(sessionId, runId, procedureName, exportHdvp));
+
+    [McpServerTool(Name = "halcon_export_dl_dataset")]
+    [Description("Export confirmed ROIs or review-mode feedback (confirmed + missed boxes, excluding false positives) into a native MVTec HALCON Deep Learning .hdict dataset and portable ZIP (supports object_detection, anomaly_detection, segmentation).")]
+    public Task<CallToolResult> ExportDlDataset(string sessionId, DeliveryExtensions deliveryExt,
+        string taskType = "object_detection", string? interactionId = null, string[]? imageIds = null,
+        string outputName = "dl_dataset.hdict", CancellationToken cancellationToken = default) =>
+        Reply(() => deliveryExt.ExportDlDataset(sessionId, taskType, interactionId, imageIds, outputName, cancellationToken));
+
     [McpServerTool(Name = "halcon_present_result")]
     [Description("Finish an algorithm task in Chat: show results and attach the actual native script and portable ZIP for a completed or prepared run. Include both returned file links in the final answer. Check delivery_state before finishing. Set includeDelivery=false only for intermediate inspection or if the user declined a script. Previews accept PNG or source artifact names and respect local_only.")]
     public async Task<CallToolResult> Present(string sessionId, string runId, string[]? previews = null, bool includeDelivery = true)

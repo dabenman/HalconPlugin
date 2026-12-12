@@ -339,6 +339,8 @@ const modeCtx = {
     saveCurrent: () => saveCurrent(),
     arm: shape => edit(() => arm(shape))(),
     focusBox: box => focusBox(box),
+    loadLineProfile: (a, b) => loadLineProfile(a, b),
+    lang: () => state.lang,
     action: (...a) => action(...a),
     deleteRoi: roi => deleteRoi(roi),
     render: () => render(),
@@ -708,6 +710,8 @@ async function showImage() {
         $("pixels").setAttribute("width", image.width);
         $("pixels").setAttribute("height", image.height);
         $("pixels").setAttribute("preserveAspectRatio", "none");
+        const isHeightMap = ["uint2", "int2", "int4", "real"].includes(image.pixel_type);
+        if ($("colormapBar")) $("colormapBar").hidden = !isHeightMap;
         $("empty").hidden = true;
         state.imageReady = true;
         $("useImage").checked = state.chosenImages.has(state.imageId);
@@ -1422,6 +1426,54 @@ $("file").onchange = edit(async () => {
 $("attachment").onclick = edit(async () => {
     await tool("halcon_ui_import_attachment", {}); $("attachment").hidden = true; await load();
 });
+let lastProfileKey = "";
+async function loadLineProfile(a, b) {
+    const img = currentImage();
+    if (!img || !state.token) return;
+    const key = `${img.id}:${a.row.toFixed(1)},${a.column.toFixed(1)}-${b.row.toFixed(1)},${b.column.toFixed(1)}`;
+    if (key === lastProfileKey) return;
+    lastProfileKey = key;
+    try {
+        let data;
+        if (embedded) {
+            data = (await tool("halcon_ui_line_profile", { imageId: img.id, row1: a.row, column1: a.column, row2: b.row, column2: b.column })).structuredContent;
+        } else {
+            const resp = await fetch(`/api/line-profile/${encodeURIComponent(img.id)}?row1=${a.row}&col1=${a.column}&row2=${b.row}&col2=${b.column}`,
+                { headers: { "X-Halcon-View": state.token } });
+            if (!resp.ok) return;
+            data = await resp.json();
+        }
+        const stats = $("profileStats"), chart = $("profileChart");
+        if (!data?.samples?.length || !stats || !chart) return;
+        stats.textContent = `Len ${data.length_px}px · Min ${data.min} · Max ${data.max} · Mean ${data.mean} · Std ${data.std} · SNR ${data.snr}`;
+        chart.replaceChildren();
+        const vals = data.samples.map(s => s.gray);
+        const lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(1e-6, hi - lo);
+        const pts = vals.map((v, i) => `${(i / Math.max(1, vals.length - 1)) * 300},${112 - ((v - lo) / span) * 104}`).join(" ");
+        chart.append(create("polyline", { points: pts, fill: "none", stroke: "#38bdf8", "stroke-width": 1.8 }));
+    } catch { }
+}
+$("cmapApply")?.addEventListener("click", guard(async () => {
+    const img = currentImage();
+    if (!img || !state.token) return;
+    const map = $("colormapSelect").value || "turbo";
+    const zMinRaw = $("cmapZMin").value.trim(), zMaxRaw = $("cmapZMax").value.trim();
+    const zMin = zMinRaw === "" ? null : Number(zMinRaw);
+    const zMax = zMaxRaw === "" ? null : Number(zMaxRaw);
+    let url;
+    if (embedded) {
+        const res = await tool("halcon_ui_colormap", { imageId: img.id, map, zMin, zMax });
+        url = `data:${res._meta?.mime_type || "image/png"};base64,${res._meta?.image}`;
+    } else {
+        const qs = new URLSearchParams({ map });
+        if (zMin != null && Number.isFinite(zMin)) qs.set("zmin", String(zMin));
+        if (zMax != null && Number.isFinite(zMax)) qs.set("zmax", String(zMax));
+        const resp = await fetch(`/api/colormap/${encodeURIComponent(img.id)}?${qs}`, { headers: { "X-Halcon-View": state.token } });
+        if (!resp.ok) throw new Error(L().operationFailed);
+        url = URL.createObjectURL(await resp.blob());
+    }
+    $("pixels").setAttribute("href", url);
+}));
 const toolPaths = { pan:"M8 4v16M4 8h16M5 5l3-3 3 3M5 19l3 3 3-3M3 5l-3 3 3 3M19 5l3 3-3 3",
     rectangle:"M4 5h16v14H4z", rotated_rectangle:"M12 2l10 10-10 10L2 12z",
     point:"M12 3v4m0 10v4M3 12h4m10 0h4M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",

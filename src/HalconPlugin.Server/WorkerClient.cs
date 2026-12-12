@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.IO.Pipes;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
@@ -32,7 +34,10 @@ public sealed class WorkerClient(Store store)
         return Path.GetFullPath(published);
     }
 
-    public static bool HasXlWorker => File.Exists(WorkerXl);
+    public static bool HasXlWorker => !string.IsNullOrWhiteSpace(RemoteXlWorkerUrl) || File.Exists(WorkerXl);
+    public static string? RemoteWorkerUrl => Environment.GetEnvironmentVariable("HALCON_REMOTE_WORKER_URL");
+    public static string? RemoteXlWorkerUrl => Environment.GetEnvironmentVariable("HALCON_REMOTE_WORKER_XL_URL");
+    static readonly HttpClient RemoteHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     public static int AutoXlThreshold
     {
@@ -66,6 +71,9 @@ public sealed class WorkerClient(Store store)
     public async Task<JobResult> Execute(Job job, string folder, CancellationToken cancellation = default)
     {
         bool useXl = string.Equals(job.Variant, "xl", StringComparison.OrdinalIgnoreCase);
+        string? remoteUrl = useXl ? RemoteXlWorkerUrl : RemoteWorkerUrl;
+        if (!string.IsNullOrWhiteSpace(remoteUrl))
+            return await ExecuteRemote(job, folder, remoteUrl, cancellation);
         string executable = useXl ? WorkerXl : Worker;
         if (useXl && !File.Exists(executable))
             return new("failed", "xl_worker_missing", "HALCON XL worker binary (HalconPlugin.WorkerXL.exe) was not found.");
@@ -133,6 +141,62 @@ public sealed class WorkerClient(Store store)
         }
     }
 
+    async Task<JobResult> ExecuteRemote(Job job, string folder, string baseUrl, CancellationToken cancellation)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(job.TimeoutSeconds + 15));
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellation);
+        string tmp = Path.Combine(Path.GetTempPath(), "halcon-rpc-" + Contract.Id());
+        Directory.CreateDirectory(tmp);
+        string reqZip = Path.Combine(tmp, "req.zip");
+        string respZip = Path.Combine(tmp, "resp.zip");
+        try
+        {
+            string jobFile = Path.Combine(tmp, "remote-job.json");
+            Contract.Write(jobFile, job);
+            using (var archive = ZipFile.Open(reqZip, ZipArchiveMode.Create))
+            {
+                archive.CreateEntryFromFile(jobFile, "remote-job.json");
+                foreach (var file in Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly))
+                    archive.CreateEntryFromFile(file, Path.GetFileName(file));
+            }
+            string endpoint = baseUrl.TrimEnd('/') + "/execute";
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = new StreamContent(File.OpenRead(reqZip))
+            };
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+            string? token = Environment.GetEnvironmentVariable("HALCON_REMOTE_WORKER_TOKEN");
+            if (!string.IsNullOrEmpty(token))
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var resp = await RemoteHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            if (!resp.IsSuccessStatusCode)
+                return new("failed", "remote_worker_error", $"Remote HALCON worker returned HTTP {(int)resp.StatusCode}.");
+            await using (var fs = File.Create(respZip))
+                await resp.Content.CopyToAsync(fs, linked.Token);
+            ZipFile.ExtractToDirectory(respZip, folder, overwriteFiles: true);
+            string resultFile = Path.Combine(folder, "remote-result.json");
+            if (!File.Exists(resultFile))
+                return new("failed", "invalid_worker_response", "Remote worker response missing remote-result.json.");
+            var result = Contract.Read<JobResult>(resultFile);
+            try { File.Delete(resultFile); } catch { }
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            return cancellation.IsCancellationRequested
+                ? new("cancelled", "cancelled", "Run cancelled.")
+                : new("timed_out", "timed_out", $"Remote worker exceeded {job.TimeoutSeconds} seconds.");
+        }
+        catch (Exception e)
+        {
+            return new("failed", "remote_worker_error", e.Message);
+        }
+        finally
+        {
+            try { Directory.Delete(tmp, recursive: true); } catch { }
+        }
+    }
+
     public async Task<object> EnvironmentReport()
     {
         List<object> engines = [];
@@ -183,6 +247,12 @@ public sealed class WorkerClient(Store store)
                 execution = xlAvailable ? "hdev_supported" : "unavailable",
                 hscript_xl = "unsupported_by_halcon_26_11",
                 auto_threshold_px = AutoXlThreshold
+            },
+            remote_worker = new
+            {
+                standard_url = RemoteWorkerUrl,
+                xl_url = RemoteXlWorkerUrl,
+                active = !string.IsNullOrWhiteSpace(RemoteWorkerUrl) || !string.IsNullOrWhiteSpace(RemoteXlWorkerUrl)
             },
             operating_system = System.Environment.OSVersion.ToString(),
             dotnet = System.Environment.Version.ToString()

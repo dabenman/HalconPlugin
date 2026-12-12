@@ -253,6 +253,69 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
         }
     }
 
+    public async Task<JsonElement> LineProfile(string session, string imageId,
+        double row1, double column1, double row2, double column2, int maxSamples = 512,
+        CancellationToken cancellation = default)
+    {
+        var image = Image(session, imageId);
+        if (!double.IsFinite(row1) || !double.IsFinite(column1) || !double.IsFinite(row2) || !double.IsFinite(column2))
+            throw new PluginException("invalid_profile", "Line coordinates must be finite numbers.");
+        string imageFolder = store.ImageDirectory(session, imageId);
+        string variant = image.RequiresXl && WorkerClient.HasXlWorker ? "xl" : "standard";
+        var job = new Job(Contract.Version, Contract.Id(), "line_profile", Image: OriginalName(image.Name),
+            TimeoutSeconds: 60, Variant: variant, LineProfile: new LineProfileSpec(row1, column1, row2, column2, maxSamples));
+        var result = await workers.Execute(job, imageFolder, cancellation);
+        if (result.State != "completed")
+            throw new PluginException(result.Code ?? "profile_failed", result.Message ?? "Could not compute line profile.");
+        return (JsonElement)result.Data!;
+    }
+
+    public async Task<(JsonElement Info, string Path)> RenderColormap(string session, string imageId,
+        string map = "turbo", double? zMin = null, double? zMax = null, int maxSide = 1600,
+        CancellationToken cancellation = default)
+    {
+        var image = Image(session, imageId);
+        string normMap = (map ?? "turbo").Trim().ToLowerInvariant();
+        if (normMap is not ("gray" or "jet" or "turbo"))
+            throw new PluginException("invalid_colormap", "Supported colormaps: gray, jet, turbo.");
+        string imageFolder = store.ImageDirectory(session, imageId);
+        string cmapDir = Path.Combine(imageFolder, "colormaps");
+        Directory.CreateDirectory(cmapDir);
+        string key = $"{normMap}_{zMin?.ToString("G6") ?? "auto"}_{zMax?.ToString("G6") ?? "auto"}_{Math.Clamp(maxSide, 64, 4096)}";
+        string pngPath = Path.Combine(cmapDir, key + ".png");
+        string metaPath = Path.Combine(cmapDir, key + ".json");
+        if (File.Exists(pngPath) && File.Exists(metaPath))
+        {
+            try { return (Contract.Read<JsonElement>(metaPath), pngPath); }
+            catch { }
+        }
+        string tempDir = Path.Combine(cmapDir, "tmp_" + Contract.Id());
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string origName = OriginalName(image.Name);
+            string origSrc = Path.Combine(imageFolder, origName);
+            string origDst = Path.Combine(tempDir, origName);
+            try { File.CreateSymbolicLink(origDst, origSrc); }
+            catch { File.Copy(origSrc, origDst, overwrite: true); }
+
+            string variant = image.RequiresXl && WorkerClient.HasXlWorker ? "xl" : "standard";
+            var job = new Job(Contract.Version, Contract.Id(), "colormap", Image: origName,
+                TimeoutSeconds: 60, Variant: variant, Colormap: new ColormapSpec(normMap, zMin, zMax, maxSide));
+            var result = await workers.Execute(job, tempDir, cancellation);
+            if (result.State != "completed")
+                throw new PluginException(result.Code ?? "colormap_failed", result.Message ?? "Could not render colormap.");
+            var info = (JsonElement)result.Data!;
+            File.Copy(Path.Combine(tempDir, "colormap.png"), pngPath, overwrite: true);
+            Contract.Write(metaPath, info);
+            return (info, pngPath);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     public Roi SaveRoi(string session, RoiEdit edit)
     {
         lock (gate)

@@ -60,7 +60,31 @@ public static class UiModeRegistry
             WhenToUse: "After running a defect/object detection script when the user wants to review detections, mark false positives (誤判), or add missed defect boxes (漏抓) so the AI can refine parameters or rules.",
             MinImages: 1,
             DefaultOperations: ["rectangle", "rotated_rectangle", "polygon", "point", "answer"],
-            SupportedOptions: ["reviewRunId", "reviewBoxes"])
+            SupportedOptions: ["reviewRunId", "reviewBoxes"]),
+        new(
+            Id: "profile",
+            Name: "Gray-Value Line Profile & Pixel Inspector",
+            Description: "Draw one or more cross-section lines on the image to inspect live 1D gray-value intensity profiles (min, max, mean, std, contrast, SNR) before deciding thresholds or bandpass filters.",
+            WhenToUse: "Low-contrast defects, textured backgrounds, or edge transition analysis where the user and AI need exact gray-level cross-section data.",
+            MinImages: 1,
+            DefaultOperations: ["line", "answer"],
+            SupportedOptions: []),
+        new(
+            Id: "mask",
+            Name: "Pixel Brush Mask & Exclude Zone",
+            Description: "Draw polygon or rectangular Include (must-detect defect) and Exclude (don't-care / glare / wafer edge) regions that map directly to HALCON region masks.",
+            WhenToUse: "Irregular reflections, wafer borders, or complex don't-care zones where the user wants to mark include/exclude masks.",
+            MinImages: 1,
+            DefaultOperations: ["polygon", "rectangle", "rotated_rectangle", "answer"],
+            SupportedOptions: []),
+        new(
+            Id: "metrology",
+            Name: "Metrology Caliper & Physical Calibration",
+            Description: "Define edge/width/distance measurement calipers (lines, rectangles, rotated rectangles) with optional physical mm/pixel calibration factor.",
+            WhenToUse: "Dimensional metrology (gap width, diameter, pitch, edge-to-edge distance) using create_metrology_model or measure_pos.",
+            MinImages: 1,
+            DefaultOperations: ["line", "rectangle", "rotated_rectangle", "point", "answer"],
+            SupportedOptions: [])
     ];
 
     static readonly Dictionary<string, UiModeDefinition> ById =

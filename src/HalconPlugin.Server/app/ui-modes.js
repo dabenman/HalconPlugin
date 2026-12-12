@@ -94,6 +94,7 @@
         $("filmstripBar").hidden = true;
         $("pairsPanel").hidden = true;
         $("reviewPanel").hidden = true;
+        if ($("profilePanel")) $("profilePanel").hidden = true;
         $("stageWrap").classList.remove("dual", "edit-left");
         $("refPane").classList.remove("pane-active");
         $("primaryPane").classList.remove("pane-active");
@@ -718,6 +719,33 @@
         $("filmPrev").disabled = idx <= 0 || ctx.state.editing;
         $("filmNext").disabled = idx < 0 || idx >= images.length - 1 || ctx.state.editing;
     }
+
+    registry.set("profile", {
+        badge: ctx => ctx.lang() === "zh-Hant" ? "灰階剖面線" : "Line Profile",
+        onRender(ctx) {
+            resetCommonChrome(ctx);
+            const $ = ctx.$;
+            $("profilePanel").hidden = false;
+            const g = ctx.state.geometry;
+            if (g && g.shape === "line" && g.points?.length === 2) {
+                ctx.loadLineProfile?.(g.points[0], g.points[1]);
+            }
+        }
+    });
+
+    registry.set("mask", {
+        badge: ctx => ctx.lang() === "zh-Hant" ? "遮罩 / 忽略區" : "Mask / Exclude",
+        onRender(ctx) {
+            resetCommonChrome(ctx);
+        }
+    });
+
+    registry.set("metrology", {
+        badge: ctx => ctx.lang() === "zh-Hant" ? "量測卡尺" : "Metrology",
+        onRender(ctx) {
+            resetCommonChrome(ctx);
+        }
+    });
 
     window.HalconUiModes = {
         register(id, controller) { registry.set(String(id).toLowerCase(), controller); },

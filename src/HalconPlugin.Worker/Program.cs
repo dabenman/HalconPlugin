@@ -1,4 +1,8 @@
+using System.Diagnostics;
+using System.IO.Compression;
 using System.IO.Pipes;
+using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using HalconDotNet;
@@ -54,9 +58,117 @@ internal static class Program
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
             finally { try { HOperatorSet.SetSystem("return_license", "true"); } catch { } }
         }
-        Console.Error.WriteLine("Usage: HalconPlugin.Worker replay <project.json>");
+        if (args.Length >= 1 && args[0] == "serve")
+            return await ServeRemote(args[1..]);
+        Console.Error.WriteLine("Usage: HalconPlugin.Worker replay <project.json> | serve [--listen http://127.0.0.1:5876/] [--token <secret>]");
         return 2;
     }
+
+    static async Task<int> ServeRemote(string[] args)
+    {
+        string listen = "http://127.0.0.1:5876/";
+        string? token = Environment.GetEnvironmentVariable("HALCON_REMOTE_WORKER_TOKEN");
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--listen" && i + 1 < args.Length) listen = args[++i];
+            else if (args[i] == "--token" && i + 1 < args.Length) token = args[++i];
+        }
+        if (!listen.EndsWith('/')) listen += "/";
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(listen);
+        listener.Start();
+        Console.WriteLine($"HALCON Remote Worker listening on {listen} (variant: {(IsXlBuild ? "xl" : "standard")})");
+        while (listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try { ctx = await listener.GetContextAsync(); }
+            catch { break; }
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    if (!string.IsNullOrEmpty(token))
+                    {
+                        string auth = ctx.Request.Headers["Authorization"] ?? "";
+                        if (!string.Equals(auth, "Bearer " + token, StringComparison.Ordinal))
+                        {
+                            ctx.Response.StatusCode = 401;
+                            ctx.Response.Close();
+                            return;
+                        }
+                    }
+                    if (ctx.Request.HttpMethod == "GET" && ctx.Request.Url?.AbsolutePath == "/health")
+                    {
+                        byte[] ok = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { ok = true, variant = IsXlBuild ? "xl" : "standard" }));
+                        ctx.Response.ContentType = "application/json";
+                        await ctx.Response.OutputStream.WriteAsync(ok);
+                        ctx.Response.Close();
+                        return;
+                    }
+                    if (ctx.Request.HttpMethod != "POST" || ctx.Request.Url?.AbsolutePath != "/execute")
+                    {
+                        ctx.Response.StatusCode = 404;
+                        ctx.Response.Close();
+                        return;
+                    }
+                    string workDir = Path.Combine(Path.GetTempPath(), "halcon-remote-" + Contract.Id());
+                    Directory.CreateDirectory(workDir);
+                    string reqZip = Path.Combine(workDir, "req.zip");
+                    string jobDir = Path.Combine(workDir, "job");
+                    string respZip = Path.Combine(workDir, "resp.zip");
+                    try
+                    {
+                        await using (var fs = File.Create(reqZip))
+                            await ctx.Request.InputStream.CopyToAsync(fs);
+                        ZipFile.ExtractToDirectory(reqZip, jobDir, overwriteFiles: true);
+                        var beforeFiles = Directory.GetFiles(jobDir, "*", SearchOption.TopDirectoryOnly)
+                            .ToDictionary(f => Path.GetFileName(f)!, f => new FileInfo(f).LastWriteTimeUtc, StringComparer.OrdinalIgnoreCase);
+                        var job = Contract.Read<Job>(Path.Combine(jobDir, "remote-job.json"));
+                        string prevDir = Directory.GetCurrentDirectory();
+                        JobResult result;
+                        lock (RemoteExecGate)
+                        {
+                            Directory.SetCurrentDirectory(jobDir);
+                            try { result = Execute(job); }
+                            finally { Directory.SetCurrentDirectory(prevDir); }
+                        }
+                        Contract.Write(Path.Combine(jobDir, "remote-result.json"), result);
+                        using (var archive = ZipFile.Open(respZip, ZipArchiveMode.Create))
+                        {
+                            archive.CreateEntryFromFile(Path.Combine(jobDir, "remote-result.json"), "remote-result.json");
+                            foreach (var file in Directory.GetFiles(jobDir, "*", SearchOption.TopDirectoryOnly))
+                            {
+                                string name = Path.GetFileName(file);
+                                if (name is "remote-job.json" or "remote-result.json") continue;
+                                if (!beforeFiles.TryGetValue(name, out var prevTime) || new FileInfo(file).LastWriteTimeUtc > prevTime)
+                                    archive.CreateEntryFromFile(file, name);
+                            }
+                        }
+                        ctx.Response.ContentType = "application/zip";
+                        await using var outStream = File.OpenRead(respZip);
+                        await outStream.CopyToAsync(ctx.Response.OutputStream);
+                    }
+                    finally
+                    {
+                        ctx.Response.Close();
+                        try { Directory.Delete(workDir, recursive: true); } catch { }
+                    }
+                }
+                catch
+                {
+                    try { ctx.Response.StatusCode = 500; ctx.Response.Close(); } catch { }
+                }
+            });
+        }
+        return 0;
+    }
+
+    static readonly object RemoteExecGate = new();
+#if HALCON_XL
+    const bool IsXlBuild = true;
+#else
+    const bool IsXlBuild = false;
+#endif
 
     static JobResult Execute(Job job)
     {
@@ -128,6 +240,9 @@ internal static class Program
             {
                 "inspect" => new("completed", Data: Inspect(job.Image!, createPreview: job.Preview)),
                 "crop" => new("completed", Data: CropPatch(job.Image!, job.Crop ?? throw new PluginException("invalid_crop", "Crop specification is required."))),
+                "line_profile" => new("completed", Data: LineProfile(job.Image!, job.LineProfile ?? throw new PluginException("invalid_profile", "Line profile specification is required."))),
+                "colormap" => new("completed", Data: RenderColormap(job.Image!, job.Colormap ?? new ColormapSpec())),
+                "export_dl_hdict" => new("completed", Data: ExportDlHdict(job.DlExport ?? throw new PluginException("invalid_dl_export", "DL export specification is required."))),
                 "probe" => Probe(job),
                 "script" => RunScript(job),
                 "prepare" => PrepareOnly(job),
@@ -164,6 +279,25 @@ internal static class Program
                     double ratio = Math.Min(1, 1600.0 / Math.Max(w, h));
                     int previewWidth = Math.Max(1, (int)Math.Round(w * ratio));
                     int previewHeight = Math.Max(1, (int)Math.Round(h * ratio));
+                    bool isHeightMap = type.S is "uint2" or "int2" or "int4" or "real";
+                    double? minZ = null, maxZ = null;
+                    if (isHeightMap)
+                    {
+                        try
+                        {
+                            HOperatorSet.GetDomain(image, out var dom);
+                            using (dom)
+                            {
+                                HOperatorSet.MinMaxGray(dom, image, 0, out var gMin, out var gMax, out var gRange);
+                                using (gMin) using (gMax) using (gRange)
+                                {
+                                    if (gMin.Length > 0) minZ = Math.Round(gMin.D, 4);
+                                    if (gMax.Length > 0) maxZ = Math.Round(gMax.D, 4);
+                                }
+                            }
+                        }
+                        catch { }
+                    }
                     if (createPreview)
                     {
                         HOperatorSet.ZoomImageSize(image, out var resized, previewWidth, previewHeight, "constant");
@@ -171,7 +305,8 @@ internal static class Program
                     }
 
                     return new { Width = w, Height = h, PixelType = type.S, Channels = channels.I,
-                        ImageCount = count.I, PreviewWidth = createPreview ? previewWidth : 0, PreviewHeight = createPreview ? previewHeight : 0 };
+                        ImageCount = count.I, PreviewWidth = createPreview ? previewWidth : 0, PreviewHeight = createPreview ? previewHeight : 0,
+                        IsHeightMap = isHeightMap, MinZ = minZ, MaxZ = maxZ };
                 }
             }
         }
@@ -298,6 +433,258 @@ internal static class Program
         }
     }
 
+    static object LineProfile(string filename, LineProfileSpec spec)
+    {
+        HOperatorSet.ReadImage(out var input, Contract.Leaf(filename));
+        using (input)
+        {
+            HOperatorSet.SelectObj(input, out var image, 1);
+            using (image)
+            {
+                HOperatorSet.GetImageSize(image, out var width, out var height);
+                HOperatorSet.CountChannels(image, out var channels);
+                using (width) using (height) using (channels)
+                {
+                    HObject? ch1 = null;
+                    try
+                    {
+                        HObject target = image;
+                        if (channels.I > 1) { HOperatorSet.AccessChannel(image, out ch1, 1); target = ch1; }
+                        int w = width.I, h = height.I;
+                        double r1 = Math.Clamp(spec.Row1, 0, Math.Max(0, h - 1));
+                        double c1 = Math.Clamp(spec.Column1, 0, Math.Max(0, w - 1));
+                        double r2 = Math.Clamp(spec.Row2, 0, Math.Max(0, h - 1));
+                        double c2 = Math.Clamp(spec.Column2, 0, Math.Max(0, w - 1));
+                        double length = Math.Sqrt(Math.Pow(r2 - r1, 2) + Math.Pow(c2 - c1, 2));
+                        int n = Math.Clamp((int)Math.Ceiling(length) + 1, 2, Math.Clamp(spec.MaxSamples, 8, 2048));
+                        double[] rows = new double[n];
+                        double[] cols = new double[n];
+                        for (int i = 0; i < n; i++)
+                        {
+                            double t = n == 1 ? 0 : (double)i / (n - 1);
+                            rows[i] = r1 + (r2 - r1) * t;
+                            cols[i] = c1 + (c2 - c1) * t;
+                        }
+                        using var hRows = new HTuple(rows);
+                        using var hCols = new HTuple(cols);
+                        HTuple vals;
+                        try { HOperatorSet.GetGrayvalInterpolated(target, hRows, hCols, "bilinear", out vals); }
+                        catch
+                        {
+                            using var intRows = new HTuple(rows.Select(r => Math.Clamp((int)Math.Round(r), 0, h - 1)).ToArray());
+                            using var intCols = new HTuple(cols.Select(c => Math.Clamp((int)Math.Round(c), 0, w - 1)).ToArray());
+                            HOperatorSet.GetGrayval(target, intRows, intCols, out vals);
+                        }
+                        using (vals)
+                        {
+                            double[] grays = new double[vals.Length];
+                            for (int i = 0; i < vals.Length; i++) grays[i] = vals[i].D;
+                            double min = grays.Min(), max = grays.Max(), mean = grays.Average();
+                            double variance = grays.Select(v => (v - mean) * (v - mean)).Average();
+                            double std = Math.Sqrt(variance);
+                            double contrast = max - min;
+                            double snr = std > 1e-6 ? contrast / std : 0;
+                            var samples = new object[grays.Length];
+                            for (int i = 0; i < grays.Length; i++)
+                                samples[i] = new
+                                {
+                                    dist = Math.Round(length * i / Math.Max(1, grays.Length - 1), 2),
+                                    row = Math.Round(rows[i], 2),
+                                    col = Math.Round(cols[i], 2),
+                                    gray = Math.Round(grays[i], 3)
+                                };
+                            return new
+                            {
+                                row1 = r1, column1 = c1, row2 = r2, column2 = c2,
+                                length_px = Math.Round(length, 2),
+                                sample_count = grays.Length,
+                                min = Math.Round(min, 3), max = Math.Round(max, 3),
+                                mean = Math.Round(mean, 3), std = Math.Round(std, 3),
+                                contrast = Math.Round(contrast, 3), snr = Math.Round(snr, 3),
+                                samples
+                            };
+                        }
+                    }
+                    finally { ch1?.Dispose(); }
+                }
+            }
+        }
+    }
+
+    static object RenderColormap(string filename, ColormapSpec spec, string outputFile = "colormap.png")
+    {
+        HOperatorSet.ReadImage(out var input, Contract.Leaf(filename));
+        using (input)
+        {
+            HOperatorSet.SelectObj(input, out var image, 1);
+            using (image)
+            {
+                HOperatorSet.GetImageSize(image, out var width, out var height);
+                HOperatorSet.GetImageType(image, out var type);
+                HOperatorSet.CountChannels(image, out var channels);
+                using (width) using (height) using (type) using (channels)
+                {
+                    HObject? ch1 = null;
+                    try
+                    {
+                        HObject src = image;
+                        if (channels.I > 1) { HOperatorSet.AccessChannel(image, out ch1, 1); src = ch1; }
+                        int w = width.I, h = height.I;
+                        int maxSide = Math.Clamp(spec.MaxSide, 64, 4096);
+                        double ratio = Math.Min(1.0, (double)maxSide / Math.Max(w, h));
+                        int outW = Math.Max(1, (int)Math.Round(w * ratio));
+                        int outH = Math.Max(1, (int)Math.Round(h * ratio));
+                        HOperatorSet.ZoomImageSize(src, out var resized, outW, outH, "constant");
+                        using (resized)
+                        {
+                            HOperatorSet.GetDomain(resized, out var dom);
+                            double actualMin = 0, actualMax = 255;
+                            using (dom)
+                            {
+                                HOperatorSet.MinMaxGray(dom, resized, 0, out var gMin, out var gMax, out var gRange);
+                                using (gMin) using (gMax) using (gRange)
+                                {
+                                    if (gMin.Length > 0) actualMin = gMin.D;
+                                    if (gMax.Length > 0) actualMax = gMax.D;
+                                }
+                            }
+                            double zMin = spec.ZMin ?? actualMin;
+                            double zMax = spec.ZMax ?? actualMax;
+                            if (zMax <= zMin) zMax = zMin + 1e-6;
+                            double mult = 255.0 / (zMax - zMin);
+                            double add = -zMin * mult;
+                            HOperatorSet.ScaleImage(resized, out var scaled, mult, add);
+                            using (scaled)
+                            {
+                                HOperatorSet.ConvertImageType(scaled, out var byteImg, "byte");
+                                using (byteImg)
+                                {
+                                    string map = (spec.Map ?? "turbo").Trim().ToLowerInvariant();
+                                    if (map == "gray")
+                                    {
+                                        HOperatorSet.WriteImage(byteImg, "png", 0, outputFile);
+                                    }
+                                    else
+                                    {
+                                        HOperatorSet.GetImagePointer1(byteImg, out var ptr, out _, out var bw, out var bh);
+                                        using (ptr) using (bw) using (bh)
+                                        {
+                                            int len = bw.I * bh.I;
+                                            byte[] gray = new byte[len];
+                                            Marshal.Copy(ptr.IP, gray, 0, len);
+                                            byte[] rBuf = new byte[len], gBuf = new byte[len], bBuf = new byte[len];
+                                            var (lutR, lutG, lutB) = BuildLut(map);
+                                            for (int i = 0; i < len; i++)
+                                            {
+                                                byte v = gray[i];
+                                                rBuf[i] = lutR[v]; gBuf[i] = lutG[v]; bBuf[i] = lutB[v];
+                                            }
+                                            var hR = GCHandle.Alloc(rBuf, GCHandleType.Pinned);
+                                            var hG = GCHandle.Alloc(gBuf, GCHandleType.Pinned);
+                                            var hB = GCHandle.Alloc(bBuf, GCHandleType.Pinned);
+                                            try
+                                            {
+                                                HOperatorSet.GenImage3(out var rgb, "byte", bw.I, bh.I,
+                                                    hR.AddrOfPinnedObject(), hG.AddrOfPinnedObject(), hB.AddrOfPinnedObject());
+                                                using (rgb) HOperatorSet.WriteImage(rgb, "png", 0, outputFile);
+                                            }
+                                            finally { hR.Free(); hG.Free(); hB.Free(); }
+                                        }
+                                    }
+                                    return new
+                                    {
+                                        map, width = w, height = h, output_width = outW, output_height = outH,
+                                        pixel_type = type.S, actual_min_z = Math.Round(actualMin, 4),
+                                        actual_max_z = Math.Round(actualMax, 4),
+                                        z_min = Math.Round(zMin, 4), z_max = Math.Round(zMax, 4)
+                                    };
+                                }
+                            }
+                        }
+                    }
+                    finally { ch1?.Dispose(); }
+                }
+            }
+        }
+    }
+
+    static (byte[] R, byte[] G, byte[] B) BuildLut(string map)
+    {
+        byte[] r = new byte[256], g = new byte[256], b = new byte[256];
+        for (int i = 0; i < 256; i++)
+        {
+            double x = i / 255.0;
+            double cr, cg, cb;
+            if (map == "jet")
+            {
+                cr = Math.Clamp(1.5 - Math.Abs(4 * x - 3), 0, 1);
+                cg = Math.Clamp(1.5 - Math.Abs(4 * x - 2), 0, 1);
+                cb = Math.Clamp(1.5 - Math.Abs(4 * x - 1), 0, 1);
+            }
+            else // Google Turbo colormap polynomial approximation
+            {
+                cr = Math.Clamp(0.13572138 + x * (4.61539260 + x * (-42.66032258 + x * (132.13108234 + x * (-152.94239396 + x * 59.28637943)))), 0, 1);
+                cg = Math.Clamp(0.09140261 + x * (2.19418839 + x * (4.84296658 + x * (-14.18503333 + x * (4.27729857 + x * 2.82956604)))), 0, 1);
+                cb = Math.Clamp(0.10667330 + x * (12.64194608 + x * (-60.58204836 + x * (110.36276771 + x * (-89.90310912 + x * 27.34824973)))), 0, 1);
+            }
+            r[i] = (byte)Math.Round(cr * 255);
+            g[i] = (byte)Math.Round(cg * 255);
+            b[i] = (byte)Math.Round(cb * 255);
+        }
+        return (r, g, b);
+    }
+
+    static object ExportDlHdict(DlExportSpec spec)
+    {
+        HOperatorSet.CreateDict(out var dlDataset);
+        var sampleDicts = new List<HTuple>();
+        try
+        {
+            HOperatorSet.SetDictTuple(dlDataset, "image_dir", spec.ImageDir);
+            if (spec.ClassIds.Length > 0)
+                HOperatorSet.SetDictTuple(dlDataset, "class_ids", new HTuple(spec.ClassIds));
+            if (spec.ClassNames.Length > 0)
+                HOperatorSet.SetDictTuple(dlDataset, "class_names", new HTuple(spec.ClassNames));
+            var sampleHandles = new HTuple();
+            foreach (var sample in spec.Samples)
+            {
+                HOperatorSet.CreateDict(out var sDict);
+                sampleDicts.Add(sDict);
+                HOperatorSet.SetDictTuple(sDict, "image_id", sample.ImageId);
+                HOperatorSet.SetDictTuple(sDict, "image_file_name", sample.ImageFileName);
+                if (!string.IsNullOrWhiteSpace(sample.AnomalyLabel))
+                    HOperatorSet.SetDictTuple(sDict, "anomaly_label", sample.AnomalyLabel);
+                if (!string.IsNullOrWhiteSpace(sample.SegmentationFileName))
+                    HOperatorSet.SetDictTuple(sDict, "segmentation_file_name", sample.SegmentationFileName);
+                if (sample.Bboxes is { Length: > 0 })
+                {
+                    HOperatorSet.SetDictTuple(sDict, "bbox_row1", new HTuple(sample.Bboxes.Select(b => b.Row1).ToArray()));
+                    HOperatorSet.SetDictTuple(sDict, "bbox_col1", new HTuple(sample.Bboxes.Select(b => b.Column1).ToArray()));
+                    HOperatorSet.SetDictTuple(sDict, "bbox_row2", new HTuple(sample.Bboxes.Select(b => b.Row2).ToArray()));
+                    HOperatorSet.SetDictTuple(sDict, "bbox_col2", new HTuple(sample.Bboxes.Select(b => b.Column2).ToArray()));
+                    HOperatorSet.SetDictTuple(sDict, "bbox_label_id", new HTuple(sample.Bboxes.Select(b => b.LabelId).ToArray()));
+                }
+                sampleHandles = sampleHandles.TupleConcat(sDict);
+            }
+            HOperatorSet.SetDictTuple(dlDataset, "samples", sampleHandles);
+            string outFile = Contract.Leaf(spec.OutputFile);
+            HOperatorSet.WriteDict(dlDataset, outFile, new HTuple(), new HTuple());
+            return new
+            {
+                output_file = outFile,
+                task_type = spec.TaskType,
+                sample_count = spec.Samples.Length,
+                bytes = new FileInfo(outFile).Length,
+                sha256 = Contract.Hash(outFile)
+            };
+        }
+        finally
+        {
+            foreach (var d in sampleDicts) d.Dispose();
+            dlDataset.Dispose();
+        }
+    }
+
     static JobResult Probe(Job job)
     {
         Script(job);
@@ -350,7 +737,16 @@ internal static class Program
 
     static JobResult RunScript(Job job)
     {
-        var values = Script(job);
+        var totalSw = Stopwatch.StartNew();
+        var prepSw = Stopwatch.StartNew();
+        PrepareScript(job);
+        prepSw.Stop();
+        var scriptSw = Stopwatch.StartNew();
+        ExecuteScript(job.Engine, job.Script!);
+        scriptSw.Stop();
+        var renderSw = Stopwatch.StartNew();
+        var values = (job.Outputs ?? []).Where(output => output.Type is "tuple" or "series")
+            .ToDictionary(output => output.Name, output => (object?)TupleValues(output.Name));
         var files = Artifacts((job.Outputs ?? []).Select(output => (output.Name, output.Type))).ToList();
         List<object> objects = [];
         List<object> items = [];
@@ -412,6 +808,18 @@ internal static class Program
             }
             files.Add(new(preview, "preview", new FileInfo(preview).Length, Contract.Hash(preview), output.Name));
         }
+        renderSw.Stop();
+        totalSw.Stop();
+        double peakMb = 0;
+        try { peakMb = Math.Round(Process.GetCurrentProcess().PeakWorkingSet64 / (1024.0 * 1024.0), 1); } catch { }
+        values["_profile"] = new
+        {
+            prepare_ms = Math.Round(prepSw.Elapsed.TotalMilliseconds, 2),
+            script_ms = Math.Round(scriptSw.Elapsed.TotalMilliseconds, 2),
+            render_ms = Math.Round(renderSw.Elapsed.TotalMilliseconds, 2),
+            total_ms = Math.Round(totalSw.Elapsed.TotalMilliseconds, 2),
+            peak_memory_mb = peakMb
+        };
         if (objects.Count > 0)
             values["_objects"] = objects;
         if (items.Count > 0) values["_items"] = items;

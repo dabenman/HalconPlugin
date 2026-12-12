@@ -158,6 +158,14 @@
           "ModelContextProtocol.Core": "[2.4.0]"
         }
       },
+      "ModelContextProtocol.AspNetCore": {
+        "type": "Transitive",
+        "resolved": "2.4.0",
+        "contentHash": "qo04FrgNKc5obyjzqd8CTu1vofrxcbKnOFVzxQ1+b3G9SBluwRMT31NZTztegJ1QDri4Z/3jUe8UqaIc+2xmCw==",
+        "dependencies": {
+          "ModelContextProtocol": "[2.4.0]"
+        }
+      },
       "ModelContextProtocol.Core": {
         "type": "Transitive",
         "resolved": "2.4.0",
@@ -266,8 +274,9 @@
       "halconplugin.server": {
         "type": "Project",
         "dependencies": {
-          "HalconPlugin.Contracts": "[1.0.0, )",
+          "HalconPlugin.Contracts": "[0.3.7, )",
           "Microsoft.Data.Sqlite.Core": "[10.0.2, )",
+          "ModelContextProtocol.AspNetCore": "[2.4.0, )",
           "ModelContextProtocol.Extensions.Apps": "[2.4.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.3, )"
         }

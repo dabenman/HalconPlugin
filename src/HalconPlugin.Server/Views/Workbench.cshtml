@@ -64,6 +64,13 @@
         <label class="sync-toggle"><input id="syncView" type="checkbox" checked><span data-i18n="syncView">Sync zoom/pan</span></label>
       </div>
     </div>
+    <div id="colormapBar" class="mode-bar" hidden>
+      <span class="mode-bar-label">3D / Z-Map:</span>
+      <select id="colormapSelect" aria-label="Colormap"><option value="gray">Gray</option><option value="turbo" selected>Turbo</option><option value="jet">Jet</option></select>
+      <label class="cmap-range">Z Min <input id="cmapZMin" type="number" step="any" placeholder="auto"></label>
+      <label class="cmap-range">Z Max <input id="cmapZMax" type="number" step="any" placeholder="auto"></label>
+      <button id="cmapApply" type="button">Apply</button>
+    </div>
     <div id="stageWrap" class="stage-wrap">
       <!-- Companion left pane for split / pairs modes -->
       <div id="refPane" class="ref-pane" hidden>
@@ -114,6 +121,14 @@
         <button id="reviewAddMissed" class="primary" type="button"></button>
       </div>
       <ol id="reviewList" class="review-list"></ol>
+    </section>
+    <!-- Live 1D gray-value line profile panel for profile mode -->
+    <section id="profilePanel" class="profile-panel" hidden>
+      <div class="roi-step">
+        <h2 id="profileTitle">Gray-Value Line Profile</h2>
+        <p id="profileStats" class="muted">Draw a line on the image to inspect intensity cross-section.</p>
+      </div>
+      <svg id="profileChart" class="profile-chart" viewBox="0 0 300 120" preserveAspectRatio="none"></svg>
     </section>
     <section id="guidedRois" hidden data-i18n-aria="guidedSection" aria-label="Required ROIs">
       <div class="roi-step">

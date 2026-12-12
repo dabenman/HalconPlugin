@@ -138,6 +138,24 @@ public sealed partial class Tools(Projects projects, WorkerClient worker, Knowle
             Content = [new TextContentBlock { Text = "HD tile sent to the workbench." }] };
     });
 
+    [McpServerTool(Name = "halcon_ui_colormap", ReadOnly = true)]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Returns a pseudo-color (gray/jet/turbo) height-map preview for authorized MCP App views.")]
+    public Task<CallToolResult> UiColormap(string viewToken, string imageId, string map = "turbo",
+        double? zMin = null, double? zMax = null, int maxSide = 1600, CancellationToken cancellationToken = default) => Reply(async () =>
+    {
+        object content = await workbench.AppColormap(workbench.Authorize(viewToken), imageId, map, zMin, zMax, maxSide, cancellationToken);
+        return new CallToolResult { Meta = JsonSerializer.SerializeToNode(content, Contract.Json)!.AsObject(),
+            Content = [new TextContentBlock { Text = "Colormap preview sent to the workbench." }] };
+    });
+
+    [McpServerTool(Name = "halcon_ui_line_profile", ReadOnly = true)]
+    [McpAppUi(Visibility = ["app"])]
+    [Description("Returns 1D gray-value profile samples along a line for authorized MCP App views.")]
+    public Task<CallToolResult> UiLineProfile(string viewToken, string imageId, double row1, double column1, double row2, double column2,
+        int maxSamples = 512, CancellationToken cancellationToken = default) => Reply(async () =>
+        (object)await workbench.AppLineProfile(workbench.Authorize(viewToken), imageId, row1, column1, row2, column2, maxSamples, cancellationToken));
+
     [McpServerTool(Name = "halcon_ui_upload")]
     [McpAppUi(Visibility = ["app"])]
     [Description("Import original file bytes manually selected in the MCP App workbench.")]

@@ -4,13 +4,20 @@ using HalconPlugin;
 using ModelContextProtocol.Extensions.Apps;
 using System.Text.Json.Nodes;
 
+bool httpMode = args.Contains("--http", StringComparer.OrdinalIgnoreCase);
+int httpPort = 0;
+for (int i = 0; i < args.Length - 1; i++)
+    if (args[i].Equals("--port", StringComparison.OrdinalIgnoreCase) && int.TryParse(args[i + 1], out int p) && p is >= 1 and <= 65535)
+        httpPort = p;
+if (httpMode && httpPort == 0) httpPort = 5875;
+
 var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.Listen(System.Net.IPAddress.Loopback, 0);
+    options.Listen(System.Net.IPAddress.Loopback, httpPort);
     options.Limits.MaxRequestBodySize = null;
 });
 builder.Services.AddControllersWithViews();
@@ -25,8 +32,10 @@ builder.Services.AddSingleton<Workbench>();
 builder.Services.AddSingleton<TaskWorkspace>();
 builder.Services.AddSingleton<RunEvaluation>();
 builder.Services.AddSingleton<BatchRunner>();
+builder.Services.AddSingleton<ScriptAnalysis>();
+builder.Services.AddSingleton<DeliveryExtensions>();
 
-builder.Services.AddMcpServer(options =>
+var mcpBuilder = builder.Services.AddMcpServer(options =>
 {
     // JsonElement exports as an unconstrained schema. Desktop app discovery requires
     // an explicit JSON type for UI tool properties, even though MCP accepts {}.
@@ -55,11 +64,20 @@ builder.Services.AddMcpServer(options =>
         return result;
     });
 })
-    .WithStdioServerTransport()
     .WithTools<Tools>()
     .WithResources<Tools>()
     .WithMcpApps();
 
+if (httpMode)
+    mcpBuilder.WithHttpTransport();
+else
+    mcpBuilder.WithStdioServerTransport();
+
 var app = builder.Build();
 Workbench.Map(app);
+if (httpMode)
+{
+    app.MapMcp("/mcp");
+    Console.Error.WriteLine($"HALCON Plugin MCP Server running in Streamable HTTP mode at http://127.0.0.1:{httpPort}/mcp");
+}
 await app.RunAsync();
