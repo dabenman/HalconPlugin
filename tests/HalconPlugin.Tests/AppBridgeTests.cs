@@ -31,6 +31,11 @@ public sealed partial class AcceptanceTests
             using var json = JsonDocument.Parse(payload);
             return (await client.Call(tool, json.RootElement)).GetRawText();
         });
+        await page.RouteAsync("http://localhost/halcon-host", route => route.FulfillAsync(new()
+        {
+            Status = 200, ContentType = "text/html", Body = "<!doctype html><html><body></body></html>"
+        }));
+        await page.GotoAsync("http://localhost/halcon-host");
         await page.SetContentAsync("""<iframe id="app" title="HALCON input" sandbox="allow-scripts" style="width:100%;height:930px;border:none"></iframe>""");
         await page.EvaluateAsync("""
             ({markup, opened}) => {

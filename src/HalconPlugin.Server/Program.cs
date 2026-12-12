@@ -36,8 +36,17 @@ builder.Services.AddSingleton<BatchRunner>();
 builder.Services.AddSingleton<ScriptAnalysis>();
 builder.Services.AddSingleton<DeliveryExtensions>();
 
+// The stdio endpoint can accept calls before Kestrel binds its ephemeral port.
+var webReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 var mcpBuilder = builder.Services.AddMcpServer(options =>
 {
+    options.Filters.Request.CallToolFilters.Add(next => async (request, cancellation) =>
+    {
+        if (request.Params?.Name is "halcon_open_chat_attachment" or "halcon_open_workbench"
+            or "halcon_request_interaction" or "halcon_reopen_interaction")
+            await webReady.Task.WaitAsync(cancellation);
+        return await next(request, cancellation);
+    });
     // JsonElement exports as an unconstrained schema. Desktop app discovery requires
     // an explicit JSON type for UI tool properties, even though MCP accepts {}.
     options.Filters.Request.ListToolsFilters.Add(next => async (request, cancellation) =>
@@ -103,6 +112,8 @@ else
     mcpBuilder.WithStdioServerTransport();
 
 var app = builder.Build();
+app.Lifetime.ApplicationStarted.Register(() => webReady.TrySetResult());
+app.Lifetime.ApplicationStopping.Register(() => webReady.TrySetCanceled());
 var diag = app.Services.GetRequiredService<ServerDiagnostics>();
 diag.Transport = httpMode ? "http" : "stdio";
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>

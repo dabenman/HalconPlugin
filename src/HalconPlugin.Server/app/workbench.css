@@ -17,6 +17,8 @@
 }
 html, body { height:100%; overflow:hidden; }
 body { margin:0; background:var(--bg); color:var(--text); font-size:13px; line-height:1.4; display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
+:root.embedded.layout-unbounded { height:auto; overflow-y:auto; }
+:root.embedded.layout-unbounded body { height:var(--inline-height, 680px); }
 :root.layout-inline, :root.layout-inline body { height:var(--inline-height, 680px); max-height:100vh; overflow:hidden; }
 button,input,textarea,select { font:inherit; color:inherit; }
 button,.button {

@@ -476,6 +476,9 @@ function applyHostContext(ctx) {
     const maxH = hc.containerDimensions?.maxHeight;
     const isInline = embedded && displayMode !== "fullscreen" && maxH != null && maxH > 0;
     document.documentElement.classList.toggle("layout-inline", isInline);
+    // Without an explicit height from the host, keep the editor stable while the chat reflows.
+    const unbounded = embedded && displayMode === "inline" && !isInline && !(hc.containerDimensions?.height > 0);
+    document.documentElement.classList.toggle("layout-unbounded", unbounded);
     if (isInline) {
         const targetH = Math.min(720, Math.max(460, Math.floor(maxH - 8)));
         document.documentElement.style.setProperty("--inline-height", targetH + "px");
@@ -565,7 +568,7 @@ if (embedded) {
         if (data.error) waiting.reject(new Error(data.error.message));
         else waiting.resolve(data.result);
     });
-    hostReady = rpc("ui/initialize", { appInfo: { name: "HALCON input", version: "0.3.8" },
+    hostReady = rpc("ui/initialize", { appInfo: { name: "HALCON input", version: document.documentElement.dataset.appVersion || "0.3.7" },
         appCapabilities: {}, protocolVersion: "2026-01-26" }).then(reply => {
         state.host = reply.hostCapabilities ?? {};
         state.hostInfo = reply.hostInfo ?? {};
@@ -689,6 +692,8 @@ async function showImage() {
     clearPixelData();
     state.imageReady = false;
     scene.setAttribute("aria-busy", "true");
+    // Block coordinate edits until the preview and its image geometry are ready.
+    document.querySelectorAll("#roiForm input").forEach(input => input.disabled = true);
     document.querySelectorAll("button[data-mode]").forEach(b => b.disabled = b.dataset.mode !== "pan");
     $("pixels").removeAttribute("href");
     $("emptyText").textContent = image ? L().loadingImageNamed(image.name) : L().noImagePrompt;
@@ -719,6 +724,7 @@ async function showImage() {
         if ($("colormapBar")) $("colormapBar").hidden = !isHeightMap;
         $("empty").hidden = true;
         state.imageReady = true;
+        document.querySelectorAll("#roiForm input").forEach(input => input.disabled = false);
         $("useImage").checked = state.chosenImages.has(state.imageId);
         fit();
         render();

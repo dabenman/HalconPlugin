@@ -201,7 +201,8 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             catch { /* Re-render if cache metadata is corrupt. */ }
         }
 
-        string tempDir = Path.Combine(cropsDir, "tmp_" + Contract.Id());
+        // Keep native worker paths short while retaining session isolation.
+        string tempDir = Path.Combine(store.Workspace(session), "crop_" + Contract.Id()[..12]);
         Directory.CreateDirectory(tempDir);
         try
         {
@@ -305,7 +306,8 @@ public sealed class Projects(Store store, WorkerClient workers, IHostApplication
             try { return (Contract.Read<JsonElement>(metaPath), pngPath); }
             catch { }
         }
-        string tempDir = Path.Combine(cmapDir, "tmp_" + Contract.Id());
+        // Keep native worker paths short while retaining session isolation.
+        string tempDir = Path.Combine(store.Workspace(session), "map_" + Contract.Id()[..12]);
         Directory.CreateDirectory(tempDir);
         try
         {

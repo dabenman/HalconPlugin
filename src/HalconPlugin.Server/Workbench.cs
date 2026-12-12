@@ -22,7 +22,7 @@ public sealed class Workbench(Projects projects, TaskWorkspace tasks, IServer se
     public (string Session, string Url, string Token) Link(string session, string? interaction = null)
     {
         projects.Require(session);
-        string origin = server.Features.Get<IServerAddressesFeature>()?.Addresses.Single() ??
+        string origin = server.Features.Get<IServerAddressesFeature>()?.Addresses.SingleOrDefault() ??
             throw new PluginException("workbench_unavailable", "The browser workbench has not started.");
         var now = DateTimeOffset.UtcNow;
         foreach (var entry in capabilities.Where(e => e.Value.Expiry < now))

@@ -313,7 +313,9 @@ public sealed class TaskWorkspace(Store store, Projects projects)
             imageIds = imageIds.Distinct().ToArray();
             foreach (string image in imageIds)
                 projects.Image(session, image);
-            if (imageIds.Length < mode.MinImages)
+            // A single-image interaction can ask the user to supply its first image.
+            bool canSupplyImage = mode.Id == "single" && operations.Contains("image");
+            if (imageIds.Length < mode.MinImages && !canSupplyImage)
                 throw new PluginException("image_required", $"UI mode '{mode.Id}' requires at least {mode.MinImages} imported images.");
             bool allowsDrawing = operations.Any(op => op is not ("image" or "answer"));
             if (roiPurposes is { Length: > 0 })
