@@ -315,10 +315,27 @@ try {
             }
             $apiHeaders = @{ 'User-Agent' = 'halcon-plugin-installer'; 'Accept' = 'application/vnd.github+json' }
             if ($env:GITHUB_TOKEN) { $apiHeaders['Authorization'] = "Bearer $($env:GITHUB_TOKEN)" }
+            $release = $null
+            $restErr = $null
             try {
                 $release = Invoke-RestMethod -Uri $apiUrl -Headers $apiHeaders -TimeoutSec 60
             } catch {
-                throw "Failed to query release metadata from $Repo. If this is a private repository, sign in with 'gh auth login' or set GITHUB_TOKEN, or pass -ZipPath <local-zip>. Error: $($_.Exception.Message)"
+                $restErr = $_
+                Write-Warn "Release metadata query failed via Invoke-RestMethod: $($_.Exception.Message)"
+                $curlCmd = Get-Command curl.exe -ErrorAction SilentlyContinue
+                if ($curlCmd) {
+                    $curlArgs = @('-fsSL', '--ssl-no-revoke', '--connect-timeout', '30', '--max-time', '60')
+                    foreach ($k in $apiHeaders.Keys) { $curlArgs += @('-H', "${k}: $($apiHeaders[$k])") }
+                    $curlArgs += $apiUrl
+                    $rawJson = & curl.exe @curlArgs 2>$null | Out-String
+                    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($rawJson)) {
+                        try { $release = $rawJson | ConvertFrom-Json } catch { }
+                    }
+                }
+            }
+            if (-not $release) {
+                $errMsg = if ($restErr) { $restErr.Exception.Message } else { 'unknown error' }
+                throw "Failed to query release metadata from $Repo. If this is a private repository, sign in with 'gh auth login' or set GITHUB_TOKEN, or pass -ZipPath <local-zip>. Error: $errMsg"
             }
             $asset = $release.assets | Where-Object { $_.name -like 'halcon-plugin-*-win-x64.zip' } | Select-Object -First 1
             if (-not $asset) { throw "Release $($release.tag_name) does not contain a halcon-plugin-*-win-x64.zip asset." }

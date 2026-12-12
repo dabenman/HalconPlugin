@@ -138,12 +138,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\hal
 Paste this prompt directly into **Antigravity**, **Claude Code**, or **Codex** (in Codex Desktop, approve escalated/unsandboxed execution when prompted so the agent can write to `%USERPROFILE%\.codex`):
 
 ```text
-Please install HALCON Plugin (GitHub repo: dabenman/HalconPlugin) in one shot using the prebuilt win-x64 release (do NOT git clone and do NOT compile from source):
-1. Run this command directly (request unsandboxed/escalated permission if your sandbox blocks writing to ~/.codex or ~/.gemini):
-   curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
-2. The installer automatically checks .NET 10 ASP.NET Core Runtime (x64) and HALCON 26.11.1, downloads the prebuilt win-x64 ZIP, and auto-detects Codex (including Microsoft Store Codex Desktop), Antigravity, and Claude Code.
-3. If host policy forbids writing outside the workspace, tell me clearly and output the exact single-line cmd command above for me to run in Windows Command Prompt.
-4. Report the installed version, install path, and remind me to reload plugins / open a new chat to verify `halcon_get_environment`.
+Install HALCON Plugin using ONLY the official prebuilt Windows x64 GitHub Release (`https://github.com/dabenman/HalconPlugin/releases/latest`).
+
+STRICT RULES (DO NOT VIOLATE):
+- DO NOT run `git clone`.
+- DO NOT download source archives or inspect source code.
+- DO NOT run `dotnet build`, `dotnet publish`, `dotnet restore`, or `scripts/Package.ps1`.
+- NO FALLBACK TO BUILDING: If any download, network, or permission step fails, NEVER fall back to cloning or compiling from source. STOP immediately, report the exact error, and output the manual one-line command and offline Release ZIP URL (`https://github.com/dabenman/HalconPlugin/releases/latest`) for me to run.
+
+Steps:
+1. Run this single shell-agnostic command directly (request unsandboxed / elevated permission if your sandbox blocks writing to `%USERPROFILE%\.codex`, `%USERPROFILE%\.gemini`, `%USERPROFILE%\.claude`, or `%LOCALAPPDATA%\HalconPlugin`):
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1')); curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1')); & ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1'))"
+2. `install.ps1` automatically checks `.NET 10 ASP.NET Core Runtime (x64)` + `HALCON 26.11.1`, downloads the prebuilt `halcon-plugin-*-win-x64.zip` from GitHub Releases, and installs for detected hosts (Codex CLI / Microsoft Store Codex Desktop, Antigravity, and Claude Code).
+3. If host policy forbids writing outside the workspace, stop cleanly and give me the exact one-line command above to run in Windows Command Prompt or PowerShell.
+4. Report the installed version and paths, and remind me to reload plugins / open a new chat to verify `halcon_get_environment`.
 ```
 
 After installation, **reload the plugin connection** (or restart Codex / Antigravity) and open a **new chat**.
@@ -164,7 +172,7 @@ Open a new chat and ask:
      - `hdev` (`xl`, `26.11.1.0`): `available: true` (`auto_threshold_px: 32768`)
 2. **Check registered UI modes**:
    > List all available HALCON interactive UI modes.
-   - Calls `halcon_list_ui_modes` and returns all 6 modes: `single`, `filmstrip`, `split`, `pairs`, `stack`, `review`.
+   - Calls `halcon_list_ui_modes` and returns all 9 modes: `single`, `filmstrip`, `split`, `pairs`, `stack`, `review`, `profile`, `mask`, `metrology`.
 3. **Check MCP App connection**:
    - Call `halcon_get_connection` to inspect the active MCP client and embedded MCP App handshake.
 

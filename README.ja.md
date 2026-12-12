@@ -136,12 +136,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\hal
 **Antigravity**、**Claude Code**、または **Codex** に貼り付けてください（Codex Desktop でサンドボックス外実行の確認が出た場合は許可してください）：
 
 ```text
-HALCON Plugin（GitHub リポジトリ: dabenman/HalconPlugin）をビルド不要で一括インストールしてください（git clone やソースビルドは行わないこと）：
-1. 次のコマンドを実行してください（サンドボックス制限で ~/.codex や ~/.gemini に書き込めない場合は、サンドボックス外／昇格実行の許可を求めてください）：
-   curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
-2. スクリプトが .NET 10 ASP.NET Core Runtime (x64) と HALCON 26.11.1 を確認し、ビルド済み win-x64 ZIP を取得して Codex（Store 版含む）・Antigravity・Claude Code を自動導入します。
-3. ホスト方針で書き込みが完全に禁止されている場合は、その旨を伝えて上記 1 行の cmd コマンドをそのまま提示してください。
-4. 完了後、バージョン・インストール先・再読み込みと `halcon_get_environment` の確認手順を報告してください。
+HALCON Plugin を公式のビルド済み Windows x64 GitHub Release（https://github.com/dabenman/HalconPlugin/releases/latest）のみを使ってインストールしてください。
+
+厳守事項（違反禁止）：
+- `git clone` は絶対に実行しないでください。
+- ソースコードのアーカイブ取得やソース解析は行わないでください。
+- `dotnet build`、`dotnet publish`、`dotnet restore`、`scripts/Package.ps1` は絶対に実行しないでください。
+- ビルドへのフォールバック禁止：ダウンロード・ネットワーク・権限エラーが発生しても、絶対にクローンやソースビルドへ切り替えないでください。即座に停止し、正確なエラー内容と下記 1 行コマンドおよびオフライン用 Release ZIP の URL（https://github.com/dabenman/HalconPlugin/releases/latest）を私に提示してください。
+
+手順：
+1. 次のシェル非依存コマンドを直接実行してください（サンドボックス制限により `%USERPROFILE%\.codex`、`%USERPROFILE%\.gemini`、`%USERPROFILE%\.claude`、`%LOCALAPPDATA%\HalconPlugin` に書き込めない場合は、昇格／サンドボックス外実行の許可を求めてください）：
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1')); curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1')); & ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1'))"
+2. `install.ps1` が `.NET 10 ASP.NET Core Runtime (x64)` と `HALCON 26.11.1` を自動確認し、GitHub Releases からビルド済み `halcon-plugin-*-win-x64.zip` をダウンロードして Codex（Store 版含む）・Antigravity・Claude Code へ自動導入します。
+3. ホスト方針でワークスペース外への書き込みが完全に禁止されている場合は、その旨を伝え上記 1 行コマンドをそのまま手動実行用として提示してください。
+4. 完了後、バージョン・インストール先パス・プラグイン再読み込みと新チャットでの `halcon_get_environment` 確認手順を報告してください。
 ```
 
 インストール完了後、**プラグイン接続を再読み込み（またはアプリ再起動）**し、**新しいチャット**を開いてください。
@@ -157,7 +165,7 @@ HALCON Plugin（GitHub リポジトリ: dabenman/HalconPlugin）をビルド不�
 1. **HALCON エンジンと XL の確認**：`Check my local HALCON environment.`（`halcon_get_environment` を実行）
    - `hscript` (`standard`)、`hdev` (`standard`)、`hdev` (`xl`) がすべて `available: true` であれば正常です。
 2. **UI モード一覧の確認**：`List all available HALCON interactive UI modes.`（`halcon_list_ui_modes`）
-   - `single`、`filmstrip`、`split`、`pairs`、`stack`、`review` の 6 種類が返ります。
+   - `single`、`filmstrip`、`split`、`pairs`、`stack`、`review`、`profile`、`mask`、`metrology` の 9 種類が返ります。
 3. **MCP App 接続確認**：`halcon_get_connection` でホストクライアント情報と埋め込み UI 状態を確認できます。
 
 ### 4.2 よくあるエラーと対処法

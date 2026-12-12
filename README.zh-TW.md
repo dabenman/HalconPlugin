@@ -136,12 +136,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\hal
 直接貼給 **Antigravity**、**Claude Code** 或 **Codex**（若在 Codex Desktop 跳出請求沙盒外執行權限，按允許即可一次裝完）：
 
 ```text
-請幫我免編譯一次裝到位安裝 HALCON Plugin（GitHub 倉庫：dabenman/HalconPlugin，不要 git clone，也不要在本機編譯）：
-1. 請直接執行以下指令（若目前沙盒限制無法寫入 ~/.codex 或 ~/.gemini，請立刻向我申請沙盒外／提權執行權限）：
-   curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o "%TEMP%\install-halcon.ps1" && powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\install-halcon.ps1"
-2. 腳本會自動檢查 .NET 10 ASP.NET Core Runtime (x64) 與 HALCON 26.11.1、下載預編譯 win-x64 ZIP，並自動偵測 Codex（含 Store 版 Codex Desktop）、Antigravity 與 Claude Code。
-3. 若主機政策完全禁止寫入家目錄，請明確告知並把上面這一行 cmd 指令原封不動給我手動貼上執行。
-4. 完成後回報安裝路徑、版本號，以及重新載入插件／開新對話驗證 halcon_get_environment 的步驟。
+請幫我「僅使用官方 GitHub Release 預編譯版（https://github.com/dabenman/HalconPlugin/releases/latest）」免編譯安裝 HALCON Plugin。
+
+嚴格規則（禁止違反）：
+- 嚴禁執行 `git clone`。
+- 嚴禁下載原始碼壓縮檔或檢視原始碼。
+- 嚴禁執行 `dotnet build`、`dotnet publish`、`dotnet restore` 或 `scripts/Package.ps1`。
+- 禁止失敗時改用原始碼編譯：如果下載、網路或權限步驟失敗，絕對不要改為 clone 或自行編譯。請立即停止、回報完整錯誤訊息，並提供下方單行手動安裝指令與離線 Release ZIP 下載網址（https://github.com/dabenman/HalconPlugin/releases/latest）讓我手動執行。
+
+執行步驟：
+1. 請直接執行以下跨 Shell 單行指令（適用於 CMD / PowerShell / Git Bash；若沙盒限制無法寫入 `%USERPROFILE%\.codex`、`%USERPROFILE%\.gemini`、`%USERPROFILE%\.claude` 或 `%LOCALAPPDATA%\HalconPlugin`，請先向我申請沙盒外／提權執行權限）：
+   powershell -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1')); curl.exe -fsSL --ssl-no-revoke https://github.com/dabenman/HalconPlugin/releases/latest/download/install.ps1 -o ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1')); & ([IO.Path]::Combine([IO.Path]::GetTempPath(),'install-halcon.ps1'))"
+2. `install.ps1` 會自動檢查 `.NET 10 ASP.NET Core Runtime (x64)` 與 `HALCON 26.11.1`、從 GitHub Releases 下載預編譯 `halcon-plugin-*-win-x64.zip`，並自動偵測安裝至 Codex（含 Store 版 Codex Desktop）、Antigravity 與 Claude Code。
+3. 若主機政策完全禁止寫入工作區以外路徑，請明確告知並把上方單行指令原封不動交給我於 Windows 命令提示字元或 PowerShell 執行。
+4. 安裝完成後，回報安裝版本與路徑，並提醒我重新載入插件／開啟新對話呼叫 `halcon_get_environment` 驗證。
 ```
 
 安裝完成後，請**重新載入 Codex／Antigravity 的插件連線**（或重啟軟體），並開一個**新的對話**讓工具生效。
@@ -153,7 +161,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -ZipPath .\hal
 ### 4.1 檢視安裝是否成功
 
 1. **檢查 HALCON 雙引擎與 XL 狀態**：輸入「幫我檢查本機 HALCON 環境」→ 呼叫 `halcon_get_environment`，應回報 `hscript (standard)`、`hdev (standard)`、`hdev (xl)` 皆 `available: true`。
-2. **檢查互動 UI 模式清單**：輸入「列出目前支援的所有互動 UI 模式」→ 呼叫 `halcon_list_ui_modes`，回傳 6 種模式（`single`、`filmstrip`、`split`、`pairs`、`stack`、`review`）。
+2. **檢查互動 UI 模式清單**：輸入「列出目前支援的所有互動 UI 模式」→ 呼叫 `halcon_list_ui_modes`，回傳 9 種模式（`single`、`filmstrip`、`split`、`pairs`、`stack`、`review`、`profile`、`mask`、`metrology`）。
 3. **檢查 MCP App 連線**：呼叫 `halcon_get_connection` 檢視實際 MCP client 與內嵌介面握手狀態。
 
 ### 4.2 常見問題排查
